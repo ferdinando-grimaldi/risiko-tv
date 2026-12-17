@@ -593,8 +593,11 @@ function sanitizeObjective(o){
 }
 /* Obiettivi personali segreti: le 14 carte obiettivo del tabellone,
    assegnate a caso senza duplicati a inizio partita. Ognuno vede
-   solo il proprio sul suo telefono (mai sulla TV né agli altri);
-   la vittoria si segna col tasto «Segna vittoria». */
+   solo il proprio sul suo telefono (mai sulla TV né agli altri).
+   La vittoria è SOLO automatica: appena un obiettivo risulta
+   raggiunto, la partita finisce e l'obiettivo viene rivelato a
+   tutti. OBJECTIVE_SPECS è parallelo a OBJECTIVES e dice come
+   verificare ciascuna carta. */
 function destroyObjective(colorName,plural){
   return "Devi distruggere le armate "+plural+". Se le armate "+plural
     +" non sono in gioco, o se sei tu stesso il proprietario delle armate "
@@ -618,6 +621,26 @@ var OBJECTIVES = [
   "Devi conquistare la totalità dell'America del Nord e dell'Oceania.",
   "Devi conquistare 18 territori ed occupare ciascuno di essi con almeno 2 armate."
 ];
+var OBJECTIVE_SPECS = [
+  {kind:"continents",conts:["NA","AF"]},
+  {kind:"destroy",color:"#e0a800"},
+  {kind:"destroy",color:"#1e8a3c"},
+  {kind:"destroy",color:"#7b2d9e"},
+  {kind:"continents",conts:["EU","SA"],third:true},
+  {kind:"territories",n:24},
+  {kind:"destroy",color:"#c62828"},
+  {kind:"continents",conts:["AS","AF"]},
+  {kind:"destroy",color:"#2456c8"},
+  {kind:"continents",conts:["EU","OC"],third:true},
+  {kind:"destroy",color:"#2b2622"},
+  {kind:"continents",conts:["AS","SA"]},
+  {kind:"continents",conts:["NA","OC"]},
+  {kind:"territories2",n:18}
+];
+function objectiveSpec(text){
+  var i=OBJECTIVES.indexOf(text);
+  return i>=0?OBJECTIVE_SPECS[i]:null;
+}
 function assignObjectives(n){
   if(!OBJECTIVES.length)return new Array(n).fill(null);
   var pool=shuffle(OBJECTIVES.slice());
@@ -978,6 +1001,11 @@ function sanitizeGame(g){
     selected:(g.selected&&T[g.selected])?g.selected:null,
     qty:[1,3,5].indexOf(g.qty)>=0?g.qty:1,
     claimed:Math.max(0,Math.min(42,g.claimed|0)),placeLeft:Math.max(0,Math.min(3,g.placeLeft|0)),winner:(typeof g.winner==="number"&&g.winner>=0&&g.winner<players.length)?(g.winner|0):null,
+    winnerObjective:sanitizeObjective(g.winnerObjective),
+    fortifyUsed:!!g.fortifyUsed,
+    eliminatedBy:players.map(function(_,i){
+      var v=g.eliminatedBy&&g.eliminatedBy[i];
+      return (typeof v==="number"&&v>=0&&v<players.length&&v!==i)?(v|0):null;}),
     pending:sanitizePending(g.pending,players),
     log:Array.isArray(g.log)?g.log.slice(0,14).map(sanitizeLog):[]};
 }
@@ -1008,7 +1036,12 @@ function serializeGame(){
             return G.hands&&G.hands[i]?G.hands[i].length:0;}),
           deckCount:G.deck?G.deck.length:0,conquered:!!G.conquered,
           selected:G.selected,qty:G.qty,claimed:G.claimed,placeLeft:G.placeLeft||0,
-          winner:(G.winner==null?null:G.winner),pending:G.pending||null,log:G.log};
+          winner:(G.winner==null?null:G.winner),
+          /* l'obiettivo del vincitore si rivela solo a partita finita */
+          winnerObjective:(G.phase==="over"?(G.winnerObjective||null):null),
+          fortifyUsed:!!G.fortifyUsed,
+          eliminatedBy:G.eliminatedBy||G.players.map(function(){return null;}),
+          pending:G.pending||null,log:G.log};
 }
 function serializeLobby(){
   if(!lobby)return null;
@@ -1192,6 +1225,7 @@ function handleNetMessage(msg){
         G.hands[reporter]=sanitizeHand(data.hand);
         G.objectives[reporter]=sanitizeObjective(data.objective);
         recomputeDeck();
+        checkVictory();
         render();
       });
     }
@@ -1652,7 +1686,7 @@ function eligibleTargets(){
   T[sel].adj.forEach(function(id){
     var o=G.terr[id];
     if(G.phase==="attack"&&o.owner!==null&&o.owner!==G.current) out[id]=1;
-    if(G.phase==="fortify"&&o.owner===G.current) out[id]=1;
+    if(G.phase==="fortify"&&!G.fortifyUsed&&o.owner===G.current) out[id]=1;
   });
   return out;
 }
@@ -1754,7 +1788,9 @@ function snapshot(){
   undoStack.push(JSON.stringify({terr:G.terr,phase:G.phase,current:G.current,firstPlayer:G.firstPlayer||0,pools:G.pools,
     reinf:G.reinf,extra:G.extra,tris:G.tris||[],turn:G.turn,log:G.log,claimed:G.claimed,placeLeft:G.placeLeft||0,winner:(G.winner==null?null:G.winner),pending:G.pending||null,
     hands:G.hands||null,deck:G.deck||null,discard:G.discard||null,
-    objectives:G.objectives||null,conquered:!!G.conquered,lastDrawn:G.lastDrawn||null}));
+    objectives:G.objectives||null,conquered:!!G.conquered,lastDrawn:G.lastDrawn||null,
+    winnerObjective:G.winnerObjective||null,fortifyUsed:!!G.fortifyUsed,
+    eliminatedBy:G.eliminatedBy||null}));
   if(undoStack.length>120) undoStack.shift();
 }
 function undo(){
@@ -1768,6 +1804,8 @@ function undo(){
   if(s.discard)G.discard=s.discard;
   if(s.objectives)G.objectives=s.objectives;
   G.conquered=!!s.conquered;G.lastDrawn=s.lastDrawn||null;
+  G.winnerObjective=s.winnerObjective||null;G.fortifyUsed=!!s.fortifyUsed;
+  G.eliminatedBy=s.eliminatedBy||G.players.map(function(){return null;});
   selectedCards=[];
   G.selected=null;sheet=null;winnerDismissed=false;render();
 }
@@ -1804,7 +1842,9 @@ function startGameWith(players,mode){
      hands:players.map(function(){return [];}),
      deck:freshDeck(),discard:[],objectives:assignObjectives(players.length),
      conquered:false,lastDrawn:null,
-     placeLeft:0,winner:null,pending:null,log:[],tvMode:false};
+     eliminatedBy:players.map(function(){return null;}),
+     fortifyUsed:false,
+     placeLeft:0,winner:null,winnerObjective:null,pending:null,log:[],tvMode:false};
   undoStack=[];sheet=null;editMode=false;winnerDismissed=false;
   selectedCards=[];objectiveShown=false;privateSent={};
   addLog("Mazzo di <b>44 carte</b> pronto: chi conquista almeno un territorio pesca 1 carta a fine turno. Carte e obiettivo sono personali: ognuno li vede solo sul suo telefono.");
@@ -1879,18 +1919,21 @@ function drawCardFor(p){
 }
 function beginTurn(p){
   G.current=p;G.phase="reinforce";G.selected=null;G.extra=0;G.tris=[];
-  G.conquered=false;selectedCards=[];
+  G.conquered=false;G.fortifyUsed=false;selectedCards=[];
   var calc=calcReinforcements(p);
   G.reinf=calc.total;
   addLog("Turno di <b>"+esc(G.players[p].name)+"</b>: "+G.reinf+" rinforzi ("
     +calc.terr+" territori ÷ 3 = "+calc.base
     +(calc.bonus?" + "+calc.bonus+" continenti":"")+")"
     +", più eventuali tris di carte.");
+  /* controllo automatico anche a inizio turno (es. obiettivo già
+     completo dopo la distribuzione iniziale) */
+  checkVictory();
 }
 function endTurn(){
+  /* a fine turno si ricontrolla l'obiettivo prima di passare la mano */
+  if(checkVictory())return;
   snapshot();
-  var alive=alivePlayers();
-  if(alive.length===1){G.phase="over";G.winner=alive[0];sheet={type:"winner"};render();return;}
   if(G.conquered)drawCardFor(G.current);
   var n=G.current;
   do{n=(n+1)%G.players.length;}while(countTerr(n)===0);
@@ -1898,9 +1941,55 @@ function endTurn(){
   beginTurn(n);
   render();
 }
+function ownsContinent(p,k){
+  return TERR.filter(function(r){return r[3]===k;})
+    .every(function(r){return G.terr[r[0]].owner===p;});
+}
+/* L'obiettivo personale del giocatore p è raggiunto? */
+function objectiveAchieved(p){
+  if(!G||!G.objectives)return false;
+  var spec=objectiveSpec(G.objectives[p]);
+  if(!spec||countTerr(p)===0)return false;
+  if(spec.kind==="continents"){
+    if(!spec.conts.every(function(k){return ownsContinent(p,k);}))return false;
+    if(!spec.third)return true;
+    var owned=Object.keys(CONTINENTS)
+      .filter(function(k){return ownsContinent(p,k);}).length;
+    return owned>=3; /* i due richiesti più un terzo a scelta */
+  }
+  if(spec.kind==="territories")return countTerr(p)>=spec.n;
+  if(spec.kind==="territories2"){
+    var n=0;
+    for(var id in G.terr)
+      if(G.terr[id].owner===p&&G.terr[id].tanks>=2)n++;
+    return n>=spec.n;
+  }
+  if(spec.kind==="destroy"){
+    var target=-1;
+    G.players.forEach(function(pl,i){if(pl.color===spec.color)target=i;});
+    /* armate di quel colore non in gioco, o sei tu il proprietario:
+       l'obiettivo diventa conquistare 24 territori */
+    if(target<0||target===p)return countTerr(p)>=24;
+    if(countTerr(target)>0)return false;
+    var by=G.eliminatedBy?G.eliminatedBy[target]:null;
+    if(by===p)return true; /* le hai distrutte tu */
+    /* eliminato da un altro giocatore: obiettivo = 24 territori */
+    return countTerr(p)>=24;
+  }
+  return false;
+}
+/* Vittoria SOLO automatica: controllata dopo ogni conquista o
+   cambiamento e a fine turno. In caso di raggiungimento simultaneo
+   vince prima il giocatore di turno, poi gli altri in ordine. */
 function checkVictory(){
+  if(!G||G.phase==="over"||G.pending)return false;
+  if(["reinforce","attack","fortify"].indexOf(G.phase)<0)return false;
+  for(var k=0;k<G.players.length;k++){
+    var i=(G.current+k)%G.players.length;
+    if(objectiveAchieved(i)){declareWinner(i);return true;}
+  }
   var alive=alivePlayers();
-  if(alive.length===1){G.phase="over";G.winner=alive[0];sheet={type:"winner"};return true;}
+  if(alive.length===1){declareWinner(alive[0]);return true;}
   return false;
 }
 function winnerPlayer(){
@@ -1909,9 +1998,12 @@ function winnerPlayer(){
   return alive.length?G.players[alive[0]]:G.players[0];
 }
 function declareWinner(i){
-  snapshot();
+  if(!G||G.phase==="over")return;
   G.winner=i;G.phase="over";G.selected=null;G.pending=null;winnerDismissed=false;
-  addLog("<b>"+esc(G.players[i].name)+"</b> ha raggiunto l'obiettivo e vince la partita!");
+  /* a partita finita l'obiettivo del vincitore si rivela a tutti */
+  G.winnerObjective=(G.objectives&&G.objectives[i])||null;
+  addLog("<b>"+esc(G.players[i].name)+"</b> ha raggiunto l'obiettivo e vince la partita!"
+    +(G.winnerObjective?" Obiettivo: "+esc(G.winnerObjective):""));
   sheet={type:"winner"};
   render();renderSheet();
 }
@@ -1980,6 +2072,7 @@ function executeAction(act,actor){
     if(isHost||role==="solo")resetToLobby();
     return;
   }
+  if(G.phase==="over")return; /* partita finita: solo nuova partita */
   if(type==="defend-roll"){
     var pd=G.pending;
     if(!pd||pd.stage!=="defense")return;
@@ -2028,6 +2121,12 @@ function executeAction(act,actor){
       addLog("<b>"+esc(G.players[p.att].name)+"</b> conquista <b>"
         +esc(T[p.to].name)+"</b> strappandola a "+esc(defName)
         +" con "+q+" carri.");
+      if(countTerr(p.def)===0){
+        if(!G.eliminatedBy)G.eliminatedBy=G.players.map(function(){return null;});
+        G.eliminatedBy[p.def]=p.att;
+        addLog("<b>"+esc(defName)+"</b> è eliminato da <b>"
+          +esc(G.players[p.att].name)+"</b>.");
+      }
       var fromId=p.from,toId=p.to,col=G.players[p.att].color;
       G.pending=null;
       G.selected=G.terr[toId].tanks>1?toId:null;
@@ -2040,6 +2139,7 @@ function executeAction(act,actor){
   switch(type){
     case "territory": territoryCore(String(act.id||""));break;
     case "select":
+      if(G.phase==="fortify"&&G.fortifyUsed)break;
       if((G.phase==="attack"||G.phase==="fortify")){
         if(act.id===null)G.selected=null;
         else if(T[act.id]&&G.terr[act.id].owner===G.current
@@ -2075,6 +2175,7 @@ function executeAction(act,actor){
         G.reinf--;
       }
       render();
+      checkVictory();
       break;
     case "play-tris": {
       /* Tris vero dalle carte in mano, solo in fase rinforzi: le 3
@@ -2104,6 +2205,7 @@ function executeAction(act,actor){
       break;
     }
     case "phase":
+      if(checkVictory())break;
       if(act.to==="attack"&&G.phase==="reinforce"&&G.reinf===0){
         G.phase="attack";G.selected=null;render();
       }else if(act.to==="fortify"&&G.phase==="attack"){
@@ -2114,29 +2216,43 @@ function executeAction(act,actor){
       if(G.phase==="fortify")endTurn();
       break;
     case "move": {
-      if(G.phase!=="fortify"||!T[act.from]||!T[act.to])break;
+      /* un solo spostamento per turno */
+      if(G.phase!=="fortify"||G.fortifyUsed||!T[act.from]||!T[act.to])break;
       var mf=G.terr[act.from],mt=G.terr[act.to];
       if(mf.owner!==G.current||mt.owner!==G.current)break;
       if(T[act.from].adj.indexOf(act.to)<0)break;
+      if(mf.tanks<=1)break;
       var mq=Math.max(1,Math.min(act.qty|0||1,mf.tanks-1));
       snapshot();
       mf.tanks-=mq;mt.tanks+=mq;
+      G.fortifyUsed=true;
       addLog("<b>"+esc(G.players[G.current].name)+"</b> sposta "+mq
-        +" carri da "+esc(T[act.from].name)+" a "+esc(T[act.to].name)+".");
-      G.selected=null;render();
-      animateTanks(act.from,act.to,G.players[G.current].color,mq);
+        +" carri da "+esc(T[act.from].name)+" a "+esc(T[act.to].name)
+        +". Spostamento fatto: fine turno.");
+      var mvFrom=act.from,mvTo=act.to,mvCol=G.players[G.current].color;
+      G.selected=null;
+      /* se lo spostamento completa l'obiettivo vince subito,
+         altrimenti il turno finisce da solo: niente secondo
+         spostamento */
+      if(!checkVictory())endTurn();
+      animateTanks(mvFrom,mvTo,mvCol,mq);
       break;
     }
     case "edit": {
       if(!T[act.id])break;
       var owner=(typeof act.owner==="number"&&act.owner>=0
                  &&act.owner<G.players.length)?(act.owner|0):null;
+      var prevOwner=G.terr[act.id].owner;
       snapshot();
       G.terr[act.id]={owner:owner,
         tanks:owner===null?0:Math.max(1,Math.min(999,act.tanks|0||1))};
+      if(!G.eliminatedBy)G.eliminatedBy=G.players.map(function(){return null;});
+      if(prevOwner!==null&&prevOwner!==owner&&countTerr(prevOwner)===0)
+        G.eliminatedBy[prevOwner]=G.current;
+      if(owner!==null&&countTerr(owner)>0)G.eliminatedBy[owner]=null;
       addLog("<b>"+esc(T[act.id].name)+"</b> corretta a mano.");
       render();
-      if(checkVictory())render();
+      checkVictory();
       break;
     }
     case "attack-roll": {
@@ -2158,11 +2274,6 @@ function executeAction(act,actor){
         +": dadi rossi "+G.pending.attRolls.join("-")
         +". Tocca a <b>"+esc(G.players[ad.owner].name)+"</b> difendere coi dadi blu.");
       render();
-      break;
-    }
-    case "declare-winner": {
-      var wi=act.winner|0;
-      if(wi>=0&&wi<G.players.length)declareWinner(wi);
       break;
     }
   }
@@ -2199,7 +2310,9 @@ function territoryCore(id){
     snapshot();
     var a2=Math.min(G.qty,G.reinf);
     st.tanks+=a2;G.reinf-=a2;
-    render();return;
+    render();
+    checkVictory();
+    return;
   }
 }
 /* Tocco sulla mappa da questo telefono: solo nel proprio turno.
@@ -2234,6 +2347,7 @@ function onTerritory(id){
     return;
   }
   if(G.phase==="fortify"){
+    if(G.fortifyUsed)return;
     if(G.selected===null){
       if(st.owner===G.current&&st.tanks>1)sendAction({type:"select",id:id});
       return;
@@ -2593,7 +2707,10 @@ function renderTVGame(){
   }else if(G.phase==="claim"){
     big='<div class="tv-big">'+G.claimed+'<small>/42 territori scelti</small></div>';
   }else if(G.phase==="over"){
-    big='<div class="tv-big" style="font-size:40px">Vince la partita!</div>';
+    big='<div class="tv-big" style="font-size:40px">Vince la partita!</div>'
+      +(G.winnerObjective
+        ?'<div class="tv-what" style="margin-top:8px">Obiettivo raggiunto: '
+          +esc(G.winnerObjective)+'</div>':"");
   }else if(G.pending){
     var pd=G.pending;
     big='<div class="tv-big" style="font-size:32px">'
@@ -2722,7 +2839,7 @@ function phaseInfo(){
     case "placement": return {who:p.name,what:"distribuzione iniziale · piazza "+(G.placeLeft||Math.min(3,G.pools[G.current]))+" armate in questo turno · ne restano "+G.pools[G.current]+" in totale"};
     case "reinforce": var rt=calcReinforcements(G.current).total+(G.extra||0); return {who:p.name,what:"rinforzi · restano "+G.reinf+" su "+rt+" da posizionare · turno "+G.turn};
     case "attack": return {who:p.name,what:"attacco · turno "+G.turn};
-    case "fortify": return {who:p.name,what:"spostamento finale · turno "+G.turn};
+    case "fortify": return {who:p.name,what:"spostamento finale (uno solo) · turno "+G.turn};
     case "over": var wp=winnerPlayer(); return {who:wp.name+" vince!",what:"obiettivo raggiunto · turno "+G.turn};
   }
   return {who:"",what:""};
@@ -2847,7 +2964,7 @@ function privatePanelHTML(){
       +'</div>'
       +'<button class="btn" id="objective-toggle">Nascondi obiettivo</button>';
   }else{
-    h+='<p>Personale e segreto: lo vedi solo tu, su questo telefono.</p>'
+    h+='<p>Personale e segreto: lo vedi solo tu, su questo telefono. La vittoria viene rilevata in automatico appena lo raggiungi.</p>'
       +'<button class="btn" id="objective-toggle">Mostra il mio obiettivo</button>';
   }
   h+='</div>';
@@ -2983,15 +3100,20 @@ function sidePanel(){
       +'<button class="btn primary" id="to-fortify"'+dis+'>Fine attacchi → spostamento</button>';
   }else if(G.phase==="fortify"){
     h+='<h3>Spostamento</h3><p>'+(act
-      ?(G.selected
-        ?'Da <b>'+esc(T[G.selected].name)+'</b>: tocca un tuo territorio confinante.'
-        :'Puoi spostare carri tra due tuoi territori confinanti, una sola volta.')
+      ?(G.fortifyUsed
+        ?'Spostamento già fatto in questo turno: premi Fine turno.'
+        :G.selected
+        ?'Da <b>'+esc(T[G.selected].name)+'</b>: tocca un tuo territorio confinante. Dopo lo spostamento il turno finisce da solo.'
+        :'Puoi fare <b>un solo spostamento</b> tra due tuoi territori confinanti: dopo, il turno finisce da solo. Oppure chiudi subito con Fine turno.')
       :'<b>'+esc(p.name)+'</b> sta chiudendo il turno dal suo telefono.')
       +'</p>'
       +'<button class="btn primary" id="end-turn"'+dis+'>Fine turno →</button>';
   }else if(G.phase==="over"){
     var w=winnerPlayer();
     h+='<h3>Vittoria</h3><p><b>'+esc(w.name)+'</b> ha vinto la partita.</p>'
+      +(G.winnerObjective
+        ?'<div class="objective-box">Obiettivo raggiunto: '
+          +esc(G.winnerObjective)+'</div>':"")
       +((isHost||role==="solo")
         ?'<button class="btn primary" id="again">Nuova partita</button>'
         :'<p>Chi ha creato la stanza può avviare una nuova partita.</p>');
@@ -3048,12 +3170,10 @@ function renderGame(){
     :"";
   var undoDepth=(isHost||role==="solo")?undoStack.length:net.undoDepth;
   var actions='<button class="btn" id="undo" '
-     +(act&&undoDepth?'':'disabled')+'>↩ Annulla</button>'
+     +(act&&undoDepth&&G.phase!=="over"?'':'disabled')+'>↩ Annulla</button>'
      +'<button class="btn" id="edit-mode" aria-pressed="'+editMode+'"'
-     +(act&&!G.pending?'':' disabled')+'>Modifica libera</button>'
+     +(act&&!G.pending&&G.phase!=="over"?'':' disabled')+'>Modifica libera</button>'
      +'<button class="btn" id="tv-mode" aria-pressed="'+!!G.tvMode+'">Schermo intero</button>'
-     +'<button class="btn" id="declare-winner"'
-     +(act&&!G.pending?'':' disabled')+'>Segna vittoria</button>'
      +((isHost||role==="solo")
        ?'<button class="btn" id="new-game">Nuova partita</button>':"");
   var note="";
@@ -3101,10 +3221,6 @@ function renderGame(){
   };
   var newBtn=document.getElementById("new-game");
   if(newBtn)newBtn.onclick=function(){sheet={type:"confirm-new"};renderSheet();};
-  var winBtn=document.getElementById("declare-winner");
-  if(winBtn)winBtn.onclick=function(){
-    sheet={type:"declare-winner",winner:G.current};renderSheet();
-  };
   var tvModeBtn=document.getElementById("tv-mode");
   if(tvModeBtn)tvModeBtn.onclick=function(){
     G.tvMode=!G.tvMode;
@@ -3264,22 +3380,17 @@ function renderSheet(){
       +'<div class="sheet-actions"><button class="btn" id="sh-cancel">Continua a giocare</button>'
       +'<button class="btn primary" id="sh-confirm">Sì, ricomincia</button></div>';
   }
-  else if(sheet.type==="declare-winner"){
-    h+='<h2>Chi ha raggiunto l\'obiettivo?</h2><p class="hint">Seleziona il giocatore vincitore: la vittoria compare subito su tutti i telefoni e sulla TV.</p>'
-      +'<div class="owner-chips">'
-      +G.players.map(function(p,i){
-        return '<button data-winner="'+i+'" aria-pressed="'+(sheet.winner===i)+'"><span class="dot" style="background:'+p.color+'"></span>'+esc(p.name)+'</button>';
-      }).join("")+'</div>'
-      +'<div class="sheet-actions"><button class="btn" id="sh-cancel">Annulla</button>'
-      +'<button class="btn primary" id="sh-confirm">Dichiara vincitore</button></div>';
-  }
   else if(sheet.type==="winner"){
     var w=winnerPlayer();
     var allMap=countTerr(G.players.indexOf(w))>=42;
     h+='<div class="winner"><div class="trophy" style="background:'+w.color+';color:'+textOn(w.color)+'">'+tankSVG("currentColor")+'</div>'
       +'<h2>'+esc(w.name)+' vince!</h2><p class="hint">'
       +(allMap?'Tutta la mappa è sua, in '+G.turn+' turni.':'Obiettivo raggiunto, in '+G.turn+' turni.')
-      +'</p></div>'
+      +'</p>'
+      +(G.winnerObjective
+        ?'<div class="objective-box" style="text-align:left">Obiettivo raggiunto: '
+          +esc(G.winnerObjective)+'</div>':"")
+      +'</div>'
       +'<div class="sheet-actions"><button class="btn" id="sh-cancel">Guarda la mappa</button>'
       +((isHost||role==="solo")
         ?'<button class="btn primary" id="sh-confirm">Nuova partita</button>':"")
@@ -3293,8 +3404,9 @@ function renderSheet(){
       +'<div class="vs-box"><div class="nm">'+esc(T[sheet.to].name)+'</div><div class="tk">'+to.tanks+' carri</div></div></div>'
       +'<div class="row-label">Quanti carri si muovono</div>'
       +'<div class="loss-ctl"><button id="mv-minus" aria-label="Meno">−</button><div class="lv">'+sheet.qty+'</div><button id="mv-plus" aria-label="Più">+</button></div>'
+      +'<p class="hint">Un solo spostamento per turno: dopo questo, il turno finisce da solo.</p>'
       +'<div class="sheet-actions"><button class="btn" id="sh-cancel">Annulla</button>'
-      +'<button class="btn primary" id="sh-confirm">Muovi '+sheet.qty+' carri</button></div>';
+      +'<button class="btn primary" id="sh-confirm">Muovi '+sheet.qty+' carri · fine turno</button></div>';
   }
   else if(sheet.type==="edit"){
     var t=T[sheet.id];
@@ -3419,9 +3531,6 @@ function renderSheet(){
       var v=+b.dataset.owner;sheet.owner=v<0?null:v;renderSheet();
     };
   });
-  root.querySelectorAll("[data-winner]").forEach(function(b){
-    b.onclick=function(){sheet.winner=+b.dataset.winner;renderSheet();};
-  });
   function bind(id,fn){var e=document.getElementById(id);if(e)e.onclick=fn;}
   bind("mv-plus",function(){
     var max=G.terr[sheet.type==="conquer"?G.pending.from:sheet.from].tanks-1;
@@ -3444,11 +3553,6 @@ function renderSheet(){
 function confirmSheet(){
   if(!sheet)return;
   var sh=sheet;
-  if(sh.type==="declare-winner"){
-    sheet=null;renderSheet();
-    sendAction({type:"declare-winner",winner:sh.winner});
-    return;
-  }
   if(sh.type==="confirm-new"||sh.type==="winner"){
     sheet=null;renderSheet();
     if(isHost||role==="solo")sendAction({type:"new-game"});
