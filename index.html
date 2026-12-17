@@ -287,6 +287,25 @@
     .turn-dot{width:36px;height:36px}
   }
 
+  /* ---------- Carte e obiettivo personali (solo sul proprio telefono) ---------- */
+  .hand-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+  .pcard{width:64px;min-height:88px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:7px 4px 5px;display:flex;flex-direction:column;align-items:center;gap:3px;font-weight:700}
+  .pcard svg{width:34px;height:34px}
+  .pcard .pn{font-size:11.5px;line-height:1.1;text-align:center}
+  .pcard[aria-pressed="true"]{border-color:var(--red);box-shadow:0 0 0 2px var(--red) inset;background:var(--panel)}
+  .pcard:disabled{opacity:.85;cursor:default}
+  .combo-list{list-style:none;margin:8px 0 0;padding:0;font-size:13.5px;color:var(--muted)}
+  .combo-list li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line)}
+  .combo-list li:last-child{border-bottom:0}
+  .combo-list .b{font-family:"IBM Plex Mono",monospace;font-weight:700;color:var(--ink)}
+  .objective-box{border:1px dashed var(--line);border-radius:12px;padding:12px;background:var(--bg);line-height:1.45;font-weight:600}
+  .draw-note{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-weight:700;margin:8px 0}
+  .takeover-list{display:grid;gap:8px;margin:10px 0}
+  .takeover-list button{display:flex;align-items:center;gap:10px;text-align:left;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:11px 13px;font-weight:700}
+  .takeover-list button:hover{border-color:var(--red)}
+  .takeover-list .pdot{width:22px;height:22px;border-radius:50%;border:2px solid rgba(0,0,0,.25);flex:none}
+  .takeover-list small{display:block;color:var(--muted);font-weight:600}
+
   /* ---------- TV: pannello in colonna separata a sinistra, mappa
      affiancata e ridimensionata nello spazio restante: nessuna
      sovrapposizione sulla mappa ---------- */
@@ -430,7 +449,7 @@ var TERR = [
  ["europaovest","Europa Occidentale","Europa Occidentale","EU",410,256,40,32,["granbretagna","europanord","europasud","africanord"]],
  ["europasud","Europa Meridionale","Europa Meridionale","EU",476,262,44,30,["europaovest","europanord","ucraina","mediooriente","egitto","africanord"]],
  ["africanord","Africa del Nord","Africa del Nord","AF",413,376,50,36,["brasile","europaovest","europasud","egitto","africaest","congo"]],
- ["egitto","Egitto","Egitto","AF",516,366,40,30,["africanord","europasud","mediooriente","africaest"]],
+ ["egitto","Egitto","Egitto","AF",516,366,40,30,["africanord","europasud","africaest"]],
  ["africaest","Africa Orientale","Africa Orientale","AF",535,430,42,38,["egitto","africanord","congo","sudafrica","madagascar"]],
  ["congo","Congo","Congo","AF",476,466,42,34,["africanord","africaest","sudafrica"]],
  ["sudafrica","Africa del Sud","Africa del Sud","AF",476,542,44,36,["congo","africaest","madagascar"]],
@@ -443,8 +462,8 @@ var TERR = [
  ["mongolia","Mongolia","Mongolia","AS",715,228,44,30,["siberia","irkutsk","kamchatka","giappone","cina"]],
  ["giappone","Giappone","Giappone","AS",790,256,34,32,["kamchatka","mongolia"]],
  ["afghanistan","Afghanistan","Afghanistan","AS",605,252,42,32,["ucraina","urali","cina","india","mediooriente"]],
- ["cina","Cina","Cina","AS",726,302,48,36,["afghanistan","urali","siberia","mongolia","siam","india"]],
- ["mediooriente","Medio Oriente","Medio Oriente","AS",586,326,42,32,["europasud","ucraina","afghanistan","india","egitto"]],
+ ["cina","Cina","Cina","AS",726,302,48,36,["afghanistan","urali","siberia","mongolia","siam","india","mediooriente"]],
+ ["mediooriente","Medio Oriente","Medio Oriente","AS",586,326,42,32,["europasud","ucraina","afghanistan","cina","india"]],
  ["india","India","India","AS",640,350,40,38,["mediooriente","afghanistan","cina","siam"]],
  ["siam","Siam","Siam","AS",720,376,38,30,["india","cina","indonesia"]],
  ["indonesia","Indonesia","Indonesia","OC",730,446,46,28,["siam","nuovaguinea","australiaovest"]],
@@ -516,13 +535,98 @@ var SHAPES = {
 var T = {};
 TERR.forEach(function(r){ T[r[0]]={id:r[0],name:r[1],short:r[2],cont:r[3],x:r[4],y:r[5],rx:r[6],ry:r[7],adj:r[8]}; });
 
+/* Solo i 6 colori delle carte obiettivo: rosso, blu, verde, giallo,
+   viola, nero. */
 var PALETTE = [
  {name:"Rosso",hex:"#c62828"},{name:"Blu",hex:"#2456c8"},{name:"Verde",hex:"#1e8a3c"},
- {name:"Giallo",hex:"#e0a800"},{name:"Viola",hex:"#7b2d9e"},{name:"Nero",hex:"#2b2622"},
- {name:"Arancio",hex:"#e86a10"},{name:"Rosa",hex:"#d63384"},{name:"Azzurro",hex:"#0e93b8"},
- {name:"Bianco",hex:"#f3ead8"}
+ {name:"Giallo",hex:"#e0a800"},{name:"Viola",hex:"#7b2d9e"},{name:"Nero",hex:"#2b2622"}
 ];
 var START_ARMIES = {3:35,4:30,5:25,6:20};
+
+/* Carte: mazzo da 44 (14 cannoni, 14 alfieri, 14 cavalieri, 2 jolly).
+   Si pesca 1 carta a fine turno solo se in quel turno si è conquistato
+   almeno un territorio. I tris si giocano in fase rinforzi; le carte
+   non giocate restano in mano e si accumulano. */
+var CARD_TYPES = ["cannone","alfiere","cavaliere","jolly"];
+var CARD_INFO = {
+  cannone:{name:"Cannone",plural:"cannoni",color:"#8a5a1e"},
+  alfiere:{name:"Alfiere",plural:"alfieri",color:"#2456c8"},
+  cavaliere:{name:"Cavaliere",plural:"cavalieri",color:"#1e8a3c"},
+  jolly:{name:"Jolly",plural:"jolly",color:"#c62828"}
+};
+var COMBO_RULES = [
+  {label:"3 cannoni",value:4},
+  {label:"3 alfieri",value:6},
+  {label:"3 cavalieri",value:8},
+  {label:"3 carte diverse",value:10},
+  {label:"2 uguali + jolly",value:12}
+];
+function comboValue(cards){
+  if(!cards||cards.length!==3)return null;
+  var counts={};
+  cards.forEach(function(c){counts[c]=(counts[c]||0)+1;});
+  var kinds=Object.keys(counts);
+  if(counts.jolly===1&&kinds.length===2)
+    return {value:12,label:"2 uguali + jolly"};
+  if(kinds.length===1&&cards[0]!=="jolly"){
+    var v={cannone:4,alfiere:6,cavaliere:8}[cards[0]];
+    return {value:v,label:"3 "+CARD_INFO[cards[0]].plural};
+  }
+  if(kinds.length===3&&!counts.jolly)
+    return {value:10,label:"3 carte diverse"};
+  return null;
+}
+function freshDeck(){
+  var deck=[];
+  ["cannone","alfiere","cavaliere"].forEach(function(t){
+    for(var i=0;i<14;i++)deck.push(t);
+  });
+  deck.push("jolly","jolly");
+  return shuffle(deck);
+}
+function sanitizeHand(h){
+  if(!Array.isArray(h))return [];
+  return h.filter(function(c){return CARD_TYPES.indexOf(c)>=0;}).slice(0,44);
+}
+function sanitizeObjective(o){
+  return (typeof o==="string"&&o.trim())?o.slice(0,300):null;
+}
+/* Obiettivi personali segreti: le 14 carte obiettivo del tabellone,
+   assegnate a caso senza duplicati a inizio partita. Ognuno vede
+   solo il proprio sul suo telefono (mai sulla TV né agli altri);
+   la vittoria si segna col tasto «Segna vittoria». */
+function destroyObjective(colorName,plural){
+  return "Devi distruggere le armate "+plural+". Se le armate "+plural
+    +" non sono in gioco, o se sei tu stesso il proprietario delle armate "
+    +plural+", o se il giocatore proprietario è eliminato da un altro "
+    +"giocatore, il tuo obiettivo diventa automaticamente: conquistare "
+    +"24 territori.";
+}
+var OBJECTIVES = [
+  "Devi conquistare la totalità dell'America del Nord e dell'Africa.",
+  destroyObjective("giallo","gialle"),
+  destroyObjective("verde","verdi"),
+  destroyObjective("viola","viola"),
+  "Devi conquistare la totalità dell'Europa e dell'America del Sud più un terzo continente a tua scelta.",
+  "Devi conquistare 24 territori a tua scelta.",
+  destroyObjective("rosso","rosse"),
+  "Devi conquistare la totalità dell'Asia e dell'Africa.",
+  destroyObjective("blu","blu"),
+  "Devi conquistare la totalità dell'Europa e dell'Oceania più un terzo continente a tua scelta.",
+  destroyObjective("nero","nere"),
+  "Devi conquistare la totalità dell'Asia e dell'America del Sud.",
+  "Devi conquistare la totalità dell'America del Nord e dell'Oceania.",
+  "Devi conquistare 18 territori ed occupare ciascuno di essi con almeno 2 armate."
+];
+function assignObjectives(n){
+  if(!OBJECTIVES.length)return new Array(n).fill(null);
+  var pool=shuffle(OBJECTIVES.slice());
+  var out=[];
+  for(var i=0;i<n;i++)
+    out.push(pool.length?pool.pop()
+      :OBJECTIVES[Math.floor(Math.random()*OBJECTIVES.length)]);
+  return out;
+}
 
 /* ================= Stato ================= */
 var setup = {
@@ -548,6 +652,16 @@ var joinSubmitted = false;
 var wasInLobby = false;
 var lobbyNotice = "";
 var editMode = false;    /* modifica libera: solo locale, solo nel proprio turno */
+var myPrivate = null;    /* {hand,objective,draw}: solo di questo telefono */
+var pendingTakeover = null; /* indice del giocatore scollegato di cui prendere il posto */
+var selectedCards = [];  /* indici delle carte selezionate in mano per il tris */
+var objectiveShown = false;
+var objectiveShownFor = null;
+var dismissedDrawSeq = null;
+var hostSilentShown = false;
+var privateSent = {};    /* host: ultimo payload privato inviato per dispositivo */
+var lastCurrentSeen = null;
+var lastHostIdSeen = null;
 var winnerDismissed = false;
 var dismissedResultId = null;
 var lastDiceKey = null;
@@ -574,6 +688,7 @@ var BROKERS = [
 var net = {link:null,seq:0,lastSeq:-1,connected:0,lastPeer:0,authority:false,
            gotState:false,seen:{},key:null,topic:null,sendChain:null,cryptoError:false,
            peers:{},lastHostSeen:0,connectAt:0,undoDepth:0,lastStateJSON:"",
+           keyPair:null,pubJwk:null,peerKeys:{},peerPub:{},
            myId:"d"+Math.random().toString(36).slice(2,10)};
 var applyingRemote = false;
 var broadcastTimer = null;
@@ -712,6 +827,73 @@ function deriveRoomCrypto(code){
         });
     });
 }
+/* Cifratura per-dispositivo (ECDH P-256): mano e obiettivo sono cifrati
+   con una chiave condivisa solo tra host e quel telefono, così nessun
+   altro giocatore (né la TV) può leggerli, anche conoscendo il codice
+   stanza. Ogni dispositivo genera la sua coppia di chiavi e annuncia
+   la chiave pubblica nei messaggi di presenza/ingresso. */
+function initDeviceKeys(){
+  if(net.keyPair||!window.crypto||!crypto.subtle)return Promise.resolve();
+  return crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,
+      ["deriveKey"])
+    .then(function(kp){
+      net.keyPair=kp;
+      return crypto.subtle.exportKey("jwk",kp.publicKey);
+    }).then(function(jwk){
+      net.pubJwk={kty:"EC",crv:"P-256",x:jwk.x,y:jwk.y};
+    }).catch(function(){net.keyPair=null;net.pubJwk=null;});
+}
+function recordPeerPub(deviceId,pub){
+  if(!deviceId||deviceId===net.myId||!pub)return;
+  if(typeof pub.x!=="string"||typeof pub.y!=="string")return;
+  if(pub.x.length>80||pub.y.length>80)return;
+  var tag=pub.x+"."+pub.y;
+  /* Il dispositivo è legato alla prima chiave annunciata: un cambio di
+     chiave per un dispositivo già noto viene rifiutato, così nessuno
+     può spacciarsi per un altro giocatore (o per l'host) e farsi
+     cifrare mano e obiettivo altrui. La chiave legittima di un
+     dispositivo non cambia mai: a ogni ricarica pagina cambia anche
+     l'id del dispositivo, e il rientro passa dal flusso di ingresso. */
+  if(net.peerPub[deviceId])return;
+  net.peerPub[deviceId]=tag;
+  net.peerKeys[deviceId]=initDeviceKeys().then(function(){
+    if(!net.keyPair)return null;
+    return crypto.subtle.importKey("jwk",
+      {kty:"EC",crv:"P-256",x:pub.x,y:pub.y,ext:true},
+      {name:"ECDH",namedCurve:"P-256"},false,[]);
+  }).then(function(pubKey){
+    if(!pubKey)return null;
+    return crypto.subtle.deriveKey({name:"ECDH",public:pubKey},
+      net.keyPair.privateKey,{name:"AES-GCM",length:256},false,
+      ["encrypt","decrypt"]);
+  }).catch(function(){return null;});
+  /* nuova chiave nota: il prossimo invio privato deve partire */
+  delete privateSent[deviceId];
+}
+function encryptFor(deviceId,obj){
+  var kp=net.peerKeys[deviceId];
+  if(!kp)return Promise.resolve(null);
+  return kp.then(function(key){
+    if(!key)return null;
+    var iv=crypto.getRandomValues(new Uint8Array(12));
+    var plain=new TextEncoder().encode(JSON.stringify(obj));
+    return crypto.subtle.encrypt({name:"AES-GCM",iv:iv},key,plain)
+      .then(function(ct){return {iv:b64encode(iv),ct:b64encode(ct)};});
+  }).catch(function(){return null;});
+}
+function decryptFrom(deviceId,iv,ct){
+  var kp=net.peerKeys[deviceId];
+  if(!kp||typeof iv!=="string"||typeof ct!=="string")
+    return Promise.resolve(null);
+  return kp.then(function(key){
+    if(!key)return null;
+    return crypto.subtle.decrypt({name:"AES-GCM",iv:b64decode(iv)},key,
+      b64decode(ct));
+  }).then(function(buf){
+    if(!buf)return null;
+    return JSON.parse(new TextDecoder().decode(buf));
+  }).catch(function(){return null;});
+}
 function sanitizeColor(c){
   for(var i=0;i<PALETTE.length;i++)if(PALETTE[i].hex===c)return c;
   return PALETTE[0].hex;
@@ -785,7 +967,13 @@ function sanitizeGame(g){
     pools:numArr(g.pools),
     reinf:Math.max(0,Math.min(999,g.reinf|0)),
     extra:Math.max(0,Math.min(999,g.extra|0)),
-    tris:Array.isArray(g.tris)?g.tris.filter(function(v){return [6,8,10,12].indexOf(v)>=0;}).slice(0,20):[],
+    tris:Array.isArray(g.tris)?g.tris.filter(function(v){return [4,6,8,10,12].indexOf(v)>=0;}).slice(0,20):[],
+    /* solo conteggi pubblici: mani e obiettivi viaggiano in messaggi
+       privati al singolo telefono, mai nello stato condiviso/TV */
+    handCounts:players.map(function(_,i){
+      return Math.max(0,Math.min(44,(g.handCounts&&g.handCounts[i])|0));}),
+    deckCount:Math.max(0,Math.min(44,g.deckCount|0)),
+    conquered:!!g.conquered,
     turn:Math.max(1,Math.min(9999,g.turn|0||1)),
     selected:(g.selected&&T[g.selected])?g.selected:null,
     qty:[1,3,5].indexOf(g.qty)>=0?g.qty:1,
@@ -797,7 +985,7 @@ function sanitizeGame(g){
 function sendMsg(kind,data,retain){
   if(!net.link||!roomCode||!net.key)return;
   var msg={id:net.myId+"-"+Math.random().toString(36).slice(2,10),
-           kind:kind,role:role,from:net.myId};
+           kind:kind,role:role,from:net.myId,pub:net.pubJwk};
   for(var k in data)msg[k]=data[k];
   var topic=topicBase()+(kind==="state"?"/state":"/event");
   var iv=crypto.getRandomValues(new Uint8Array(12));
@@ -816,6 +1004,9 @@ function serializeGame(){
                     online:playerOnline(i)};}),
           terr:G.terr,phase:G.phase,current:G.current,firstPlayer:G.firstPlayer||0,
           pools:G.pools,reinf:G.reinf,extra:G.extra,tris:G.tris||[],turn:G.turn,
+          handCounts:G.players.map(function(_,i){
+            return G.hands&&G.hands[i]?G.hands[i].length:0;}),
+          deckCount:G.deck?G.deck.length:0,conquered:!!G.conquered,
           selected:G.selected,qty:G.qty,claimed:G.claimed,placeLeft:G.placeLeft||0,
           winner:(G.winner==null?null:G.winner),pending:G.pending||null,log:G.log};
 }
@@ -835,11 +1026,60 @@ function playerOnline(i){
   if(isHost)return Date.now()-(net.peers[pl.id]||0)<30000;
   return !!pl.online;
 }
+function deviceOnline(id){
+  return id===net.myId||Date.now()-(net.peers[id]||0)<30000;
+}
+/* Mazzo ricostruito come complemento delle mani note: serve quando un
+   nuovo host subentra a quello scollegato e riceve da ciascuno le
+   proprie carte. Gli scarti rientrano nel mazzo. */
+function recomputeDeck(){
+  if(!G)return;
+  var counts={cannone:14,alfiere:14,cavaliere:14,jolly:2};
+  (G.hands||[]).forEach(function(h){
+    (h||[]).forEach(function(c){if(counts[c]>0)counts[c]--;});
+  });
+  var deck=[];
+  CARD_TYPES.forEach(function(t){
+    for(var i=0;i<counts[t];i++)deck.push(t);
+  });
+  G.deck=shuffle(deck);
+  G.discard=[];
+}
+/* Mano e obiettivo di ciascun giocatore viaggiano solo verso il suo
+   telefono, in un messaggio indirizzato a quel dispositivo: non sono
+   nello stato condiviso, quindi non compaiono né sugli altri telefoni
+   né sulla TV. */
+function sendPrivates(forceDevice){
+  if(!isHost||!roomCode||!G||!G.hands)return;
+  G.players.forEach(function(pl,i){
+    if(!pl.id||pl.id===net.myId)return;
+    var payload={hand:G.hands[i]||[],
+      objective:(G.objectives&&G.objectives[i])||null,
+      draw:(G.lastDrawn&&G.lastDrawn.player===i)?G.lastDrawn:null};
+    var json=JSON.stringify(payload);
+    if(forceDevice!==pl.id&&privateSent[pl.id]===json)return;
+    if(!net.peerKeys[pl.id])return; /* chiave del telefono non ancora nota */
+    privateSent[pl.id]=json;
+    encryptFor(pl.id,payload).then(function(enc){
+      if(enc)sendMsg("private",{to:pl.id,iv:enc.iv,ct:enc.ct});
+      else delete privateSent[pl.id];
+    });
+  });
+}
+function sendPrivateReport(){
+  if(!lobby||myPlayer===null||!myPrivate)return;
+  var hostId=lobby.hostId;
+  encryptFor(hostId,{hand:myPrivate.hand,objective:myPrivate.objective})
+    .then(function(enc){
+      if(enc)sendMsg("private-report",{to:hostId,iv:enc.iv,ct:enc.ct});
+    });
+}
 function broadcastState(){
   if(!isHost||!roomCode||applyingRemote)return;
   net.seq++;
   sendMsg("state",{seq:net.seq,setup:setup,lobby:serializeLobby(),
                    G:serializeGame(),undo:undoStack.length},true);
+  sendPrivates();
 }
 function scheduleBroadcast(){
   clearTimeout(broadcastTimer);
@@ -869,10 +1109,24 @@ function applyState(msg){
   if(G){G.edit=false;G.tvMode=false;}
   if(!G||G.phase!=="over")winnerDismissed=false;
   refreshMyPlayer();
-  if(myPlayer!==null){lobbyNotice="";wasInLobby=true;}
-  else if(wasInLobby){
-    wasInLobby=false;joinSubmitted=false;
-    lobbyNotice="Non sei più in stanza (rimosso o sostituito da un rientro). Puoi rientrare con nome e colore.";
+  if(myPlayer!==null){lobbyNotice="";wasInLobby=true;pendingTakeover=null;}
+  else{
+    myPrivate=null;
+    if(wasInLobby){
+      wasInLobby=false;joinSubmitted=false;
+      lobbyNotice="Non sei più in stanza (rimosso o sostituito da un rientro). Puoi rientrare con nome e colore, o prendere il posto di un giocatore scollegato.";
+    }
+  }
+  if(G&&G.current!==lastCurrentSeen){
+    lastCurrentSeen=G.current;selectedCards=[];
+    if(role==="solo")objectiveShown=false;
+  }
+  /* nuovo host subentrato: rimandagli (cifrate per lui) le mie carte */
+  if(lobby&&lobby.hostId!==lastHostIdSeen){
+    var firstHost=lastHostIdSeen===null;
+    lastHostIdSeen=lobby.hostId;
+    if(!firstHost&&myPlayer!==null&&myPrivate&&lobby.hostId!==net.myId)
+      sendPrivateReport();
   }
   if(!canAct())editMode=false;
   /* Tieni aperto il foglio locale se è ancora il mio turno. */
@@ -896,17 +1150,54 @@ function handleNetMessage(msg){
   var keys=Object.keys(net.seen);
   if(keys.length>300)delete net.seen[keys[0]];
   net.peers[msg.from]=Date.now();
+  recordPeerPub(msg.from,msg.pub);
   if(msg.isHost)net.lastHostSeen=Date.now();
   if(msg.kind==="presence"||msg.kind==="hello"){
     net.lastPeer=Date.now();updateNetStatusDOM();
+    /* chi si ricollega potrebbe aver perso il messaggio privato con
+       mano e obiettivo: al prossimo invio glielo rimandiamo */
+    if(isHost)delete privateSent[msg.from];
     if(msg.kind==="hello"&&isHost)broadcastState();
   }else if(msg.kind==="state"){
     if(!isHost)applyState(msg);
   }else if(msg.kind==="join"&&isHost){
     handleJoin(msg);
+  }else if(msg.kind==="private"&&msg.to===net.myId&&role==="phone"
+           &&lobby&&msg.from===lobby.hostId){
+    /* solo dall'host della stanza, cifrato per questo dispositivo con
+       la chiave legata all'host: solo noi possiamo leggerlo */
+    decryptFrom(msg.from,msg.iv,msg.ct).then(function(data){
+      if(!data)return;
+      var priv={hand:sanitizeHand(data.hand),
+                objective:sanitizeObjective(data.objective),
+                draw:(data.draw&&CARD_TYPES.indexOf(data.draw.card)>=0)
+                  ?{card:data.draw.card,seq:data.draw.seq|0}:null};
+      if(JSON.stringify(priv)!==JSON.stringify(myPrivate)){
+        myPrivate=priv;selectedCards=[];render();
+      }
+    });
+  }else if(msg.kind==="private-request"&&role==="phone"&&myPlayer!==null
+           &&myPrivate&&lobby&&msg.from===lobby.hostId){
+    /* solo l'host della stanza può chiederlo: il nuovo host (subentrato
+       a quello scollegato) ricostruisce mazzo e mani, ognuno gli
+       rimanda le proprie carte cifrate per lui */
+    sendPrivateReport();
+  }else if(msg.kind==="private-report"&&isHost&&G&&msg.to===net.myId){
+    var reporter=actorIndexFor(msg.from);
+    if(reporter!==null){
+      decryptFrom(msg.from,msg.iv,msg.ct).then(function(data){
+        if(!data||!G)return;
+        if(!G.hands)G.hands=G.players.map(function(){return [];});
+        if(!G.objectives)G.objectives=G.players.map(function(){return null;});
+        G.hands[reporter]=sanitizeHand(data.hand);
+        G.objectives[reporter]=sanitizeObjective(data.objective);
+        recomputeDeck();
+        render();
+      });
+    }
   }else if(msg.kind==="join-rejected"&&msg.to===net.myId){
     lobbyNotice=String(msg.reason||"Ingresso non riuscito.").slice(0,140);
-    joinSubmitted=false;render();
+    joinSubmitted=false;pendingTakeover=null;render();
   }else if(msg.kind==="action"&&isHost){
     var actor=actorIndexFor(msg.from);
     if(actor!==null&&msg.act&&typeof msg.act.type==="string")
@@ -953,6 +1244,25 @@ function handleJoin(msg){
     lobby.players[byDevice].color=color;
     render();return;
   }
+  /* Rientro al posto di un giocatore scollegato: eredita nome, colore,
+     territori, carte e obiettivo di quel posto. Solo se è davvero
+     scollegato: chi è collegato non può essere sostituito. */
+  if(typeof msg.takeover==="number"&&msg.takeover>=0
+     &&msg.takeover<lobby.players.length){
+    var seat=msg.takeover|0;
+    var target=lobby.players[seat];
+    if(deviceOnline(target.id)){
+      reject(target.name+" risulta collegato: puoi prendere il suo posto solo se si scollega.");
+      return;
+    }
+    target.id=msg.from;
+    if(G&&G.players[seat])G.players[seat].id=msg.from;
+    delete privateSent[msg.from];
+    if(G)addLog("<b>"+esc(target.name)+"</b> è rientrato in partita dal suo telefono.");
+    render();
+    sendPrivates(msg.from);
+    return;
+  }
   if(match>=0){
     var wasHost=lobby.players[match].id===lobby.hostId;
     var oldId=lobby.players[match].id;
@@ -964,9 +1274,12 @@ function handleJoin(msg){
       isHost=false;myPlayer=null;undoStack=[];
       net.lastStateJSON="";
     }
-    render();return;
+    delete privateSent[msg.from];
+    render();
+    if(isHost)sendPrivates(msg.from);
+    return;
   }
-  if(G){reject("Partita già iniziata. Per rientrare usa lo stesso nome e colore di prima.");return;}
+  if(G){reject("Partita già iniziata. Per rientrare usa lo stesso nome e colore di prima, oppure prendi il posto di un giocatore scollegato.");return;}
   if(lobby.players.length>=6){reject("La stanza è piena: massimo 6 giocatori.");return;}
   for(var j=0;j<lobby.players.length;j++){
     if(lobby.players[j].color===color){reject("Quel colore è già preso: scegline un altro.");return;}
@@ -978,6 +1291,7 @@ function handleJoin(msg){
 }
 function resetToLobby(){
   G=null;sheet=null;undoStack=[];editMode=false;winnerDismissed=false;
+  myPrivate=null;pendingTakeover=null;selectedCards=[];privateSent={};
   dismissedResultId=null;lastDiceKey=null;refreshMyPlayer();render();
 }
 /* Raffica di sincronizzazione: presenza, stato (host) o richiesta di
@@ -991,7 +1305,8 @@ function syncBurst(){
   else{
     sendMsg("hello",{isHost:false});
     if(role==="phone"&&joinSubmitted&&myPlayer===null)
-      sendMsg("join",{name:myProfile.name,color:myProfile.color});
+      sendMsg("join",{name:myProfile.name,color:myProfile.color,
+                      takeover:pendingTakeover});
   }
   requestWakeLock();
   updateNetStatusDOM();
@@ -1009,6 +1324,7 @@ function connectRoom(){
   if(net.link)net.link.close();
   net.connected=0;net.key=null;net.topic=null;net.cryptoError=false;
   net.connectAt=Date.now();
+  initDeviceKeys();
   var code=roomCode;
   deriveRoomCrypto(code).then(function(res){
     if(roomCode!==code)return;
@@ -1071,6 +1387,13 @@ setInterval(function(){
   /* riprova anche l'ingresso finché l'host non conferma il posto */
   syncBurst();
   if(role==="phone"&&joinSubmitted&&myPlayer===null)maybeSelfPromote();
+  /* host sparito: mostra a chi non è in partita la possibilità di
+     prendere il suo posto (o quello di altri scollegati) */
+  if(role==="phone"&&myPlayer===null&&net.gotState&&!isHost){
+    var silent=Date.now()-net.lastHostSeen>15000;
+    if(silent&&!hostSilentShown){hostSilentShown=true;render();}
+    if(!silent)hostSilentShown=false;
+  }
 },4000);
 /* Telefono in tasca o altra app in primo piano: i timer rallentano e
    la connessione può cadere. Appena la pagina torna visibile si
@@ -1103,12 +1426,32 @@ function maybeSelfPromote(){
   var name=myProfile.name.trim().toLowerCase();
   for(var i=0;i<lobby.players.length;i++){
     var pl=lobby.players[i];
-    if(pl.name.toLowerCase()===name&&pl.color===myProfile.color
-       &&pl.id===lobby.hostId){
+    /* rientro come host con stesso nome e colore, oppure presa del
+       posto dell'host scollegato scelta esplicitamente */
+    var reclaim=pl.name.toLowerCase()===name&&pl.color===myProfile.color;
+    var takeover=pendingTakeover===i;
+    if((reclaim||takeover)&&pl.id===lobby.hostId){
       pl.id=net.myId;lobby.hostId=net.myId;
       if(G&&G.players[i])G.players[i].id=net.myId;
       isHost=true;myPlayer=i;undoStack=[];lobbyNotice="";
+      pendingTakeover=null;privateSent={};
+      if(G){
+        /* mani/obiettivi degli altri non erano su questo telefono:
+           ognuno rimanda le proprie e il mazzo si ricostruisce */
+        if(!G.hands)G.hands=G.players.map(function(){return [];});
+        if(!G.objectives)G.objectives=G.players.map(function(){return null;});
+        recomputeDeck();
+        addLog("<b>"+esc(pl.name)+"</b> è rientrato e ha ripreso il comando della stanza.");
+      }
       net.lastStateJSON="";render();broadcastState();
+      if(G){
+        sendMsg("private-request",{});
+        [3000,8000].forEach(function(ms){
+          setTimeout(function(){
+            if(isHost&&G)sendMsg("private-request",{});
+          },ms);
+        });
+      }
       return;
     }
   }
@@ -1116,12 +1459,17 @@ function maybeSelfPromote(){
 
 function resetToRole(){
   if(net.link)net.link.close();
+  var keepKeys={keyPair:net.keyPair,pubJwk:net.pubJwk};
   net={link:null,seq:0,lastSeq:-1,connected:0,lastPeer:0,authority:false,
        gotState:false,seen:{},key:null,topic:null,sendChain:null,cryptoError:false,
-       peers:{},lastHostSeen:0,connectAt:0,undoDepth:0,lastStateJSON:"",myId:net.myId};
+       peers:{},lastHostSeen:0,connectAt:0,undoDepth:0,lastStateJSON:"",
+       keyPair:keepKeys.keyPair,pubJwk:keepKeys.pubJwk,peerKeys:{},peerPub:{},
+       myId:net.myId};
   role=null;roomCode=null;tvEntry="";G=null;sheet=null;undoStack=[];
   lobby=null;isHost=false;myPlayer=null;joinSubmitted=false;wasInLobby=false;lobbyNotice="";
   editMode=false;winnerDismissed=false;dismissedResultId=null;lastDiceKey=null;
+  myPrivate=null;pendingTakeover=null;selectedCards=[];privateSent={};
+  objectiveShown=false;hostSilentShown=false;lastCurrentSeen=null;lastHostIdSeen=null;
   var dr=document.getElementById("dice-root");
   if(dr){dr.className="";dr.innerHTML="";}
   screen="role";renderSheet();render();
@@ -1211,7 +1559,11 @@ var ROUTES=[["groenlandia","islanda"],["islanda","granbretagna"],["islanda","sca
 ["africaest","madagascar"],["sudafrica","madagascar"],
 ["siam","indonesia"],["indonesia","nuovaguinea"],["indonesia","australiaovest"],
 ["nuovaguinea","australiaest"],["giappone","mongolia"],["giappone","kamchatka"],
-["americacentrale","venezuela"],["quebec","groenlandia"],["ontario","groenlandia"]];
+["americacentrale","venezuela"],["quebec","groenlandia"]];
+/* Rotte di mare coerenti con le adiacenze: Groenlandia–Islanda e
+   Groenlandia–Québec via mare, mentre Groenlandia–Ontario e
+   Groenlandia–Territori del Nord Ovest sono confini di terra (niente
+   tratteggio); Giappone via mare solo con Mongolia e Kamchatka. */
 function boardBackgroundSVG(){
   var s='<defs>'
    +'<radialGradient id="sea-grad" cx="50%" cy="42%" r="85%">'
@@ -1400,7 +1752,9 @@ function mapSVG(interactive){
 /* ================= Logica partita ================= */
 function snapshot(){
   undoStack.push(JSON.stringify({terr:G.terr,phase:G.phase,current:G.current,firstPlayer:G.firstPlayer||0,pools:G.pools,
-    reinf:G.reinf,extra:G.extra,tris:G.tris||[],turn:G.turn,log:G.log,claimed:G.claimed,placeLeft:G.placeLeft||0,winner:(G.winner==null?null:G.winner),pending:G.pending||null}));
+    reinf:G.reinf,extra:G.extra,tris:G.tris||[],turn:G.turn,log:G.log,claimed:G.claimed,placeLeft:G.placeLeft||0,winner:(G.winner==null?null:G.winner),pending:G.pending||null,
+    hands:G.hands||null,deck:G.deck||null,discard:G.discard||null,
+    objectives:G.objectives||null,conquered:!!G.conquered,lastDrawn:G.lastDrawn||null}));
   if(undoStack.length>120) undoStack.shift();
 }
 function undo(){
@@ -1409,6 +1763,12 @@ function undo(){
   G.terr=s.terr;G.phase=s.phase;G.current=s.current;G.firstPlayer=s.firstPlayer||0;G.pools=s.pools;G.reinf=s.reinf;
   G.extra=s.extra;G.tris=s.tris||[];G.turn=s.turn;G.log=s.log;G.claimed=s.claimed;G.placeLeft=s.placeLeft||0;G.winner=(s.winner==null?null:s.winner);
   G.pending=s.pending||null;
+  if(s.hands)G.hands=s.hands;
+  if(s.deck)G.deck=s.deck;
+  if(s.discard)G.discard=s.discard;
+  if(s.objectives)G.objectives=s.objectives;
+  G.conquered=!!s.conquered;G.lastDrawn=s.lastDrawn||null;
+  selectedCards=[];
   G.selected=null;sheet=null;winnerDismissed=false;render();
 }
 function addLog(html){G.log.unshift(html);if(G.log.length>14)G.log.pop();}
@@ -1441,8 +1801,13 @@ function startGameWith(players,mode){
      firstPlayer:first,
      pools:players.map(function(){return START_ARMIES[players.length];}),
      reinf:0,extra:0,tris:[],turn:1,selected:null,edit:false,qty:1,claimed:0,
+     hands:players.map(function(){return [];}),
+     deck:freshDeck(),discard:[],objectives:assignObjectives(players.length),
+     conquered:false,lastDrawn:null,
      placeLeft:0,winner:null,pending:null,log:[],tvMode:false};
   undoStack=[];sheet=null;editMode=false;winnerDismissed=false;
+  selectedCards=[];objectiveShown=false;privateSent={};
+  addLog("Mazzo di <b>44 carte</b> pronto: chi conquista almeno un territorio pesca 1 carta a fine turno. Carte e obiettivo sono personali: ognuno li vede solo sul suo telefono.");
   dismissedResultId=null;lastDiceKey=null;
   addLog("Primo giocatore scelto a caso: <b>"+esc(players[first].name)+"</b>.");
   if(mode==="random"){
@@ -1496,8 +1861,25 @@ function advancePlacement(){
     beginTurn(G.firstPlayer||0);
   }
 }
+/* Pesca di fine turno: 1 sola carta, solo se in questo turno è stato
+   conquistato almeno un territorio. Mazzo esaurito: si rimescolano
+   gli scarti. La carta pescata la vede solo chi l'ha pescata. */
+function drawCardFor(p){
+  if(!G.hands)G.hands=G.players.map(function(){return [];});
+  if(!G.deck||!G.deck.length){
+    if(G.discard&&G.discard.length){
+      G.deck=shuffle(G.discard);G.discard=[];
+      addLog("Mazzo finito: gli scarti vengono rimescolati.");
+    }else return;
+  }
+  var card=G.deck.pop();
+  G.hands[p].push(card);
+  G.lastDrawn={player:p,card:card,seq:(G.lastDrawn?G.lastDrawn.seq+1:1)};
+  addLog("<b>"+esc(G.players[p].name)+"</b> ha conquistato in questo turno e pesca 1 carta (ora ne ha "+G.hands[p].length+").");
+}
 function beginTurn(p){
   G.current=p;G.phase="reinforce";G.selected=null;G.extra=0;G.tris=[];
+  G.conquered=false;selectedCards=[];
   var calc=calcReinforcements(p);
   G.reinf=calc.total;
   addLog("Turno di <b>"+esc(G.players[p].name)+"</b>: "+G.reinf+" rinforzi ("
@@ -1509,6 +1891,7 @@ function endTurn(){
   snapshot();
   var alive=alivePlayers();
   if(alive.length===1){G.phase="over";G.winner=alive[0];sheet={type:"winner"};render();return;}
+  if(G.conquered)drawCardFor(G.current);
   var n=G.current;
   do{n=(n+1)%G.players.length;}while(countTerr(n)===0);
   if(n<=G.current) G.turn++;
@@ -1641,6 +2024,7 @@ function executeAction(act,actor){
       var q=Math.max(1,Math.min(act.qty|0||1,from.tanks-1));
       var defName=G.players[p.def].name;
       from.tanks-=q;to.owner=p.att;to.tanks=q;
+      G.conquered=true; /* a fine turno pescherà 1 carta */
       addLog("<b>"+esc(G.players[p.att].name)+"</b> conquista <b>"
         +esc(T[p.to].name)+"</b> strappandola a "+esc(defName)
         +" con "+q+" carri.");
@@ -1692,23 +2076,33 @@ function executeAction(act,actor){
       }
       render();
       break;
-    case "tris-add":
-      if(G.phase!=="reinforce"||[6,8,10,12].indexOf(act.v)<0)break;
+    case "play-tris": {
+      /* Tris vero dalle carte in mano, solo in fase rinforzi: le 3
+         carte giocate vanno negli scarti, le altre restano in mano. */
+      if(G.phase!=="reinforce"||!G.hands)break;
+      var hand=G.hands[G.current]||[];
+      var idx=Array.isArray(act.cards)?act.cards.map(function(v){return v|0;}):[];
+      if(idx.length!==3)break;
+      var seenIdx={},valid=true;
+      idx.forEach(function(i){
+        if(i<0||i>=hand.length||seenIdx[i])valid=false;
+        seenIdx[i]=1;
+      });
+      if(!valid)break;
+      var combo=comboValue(idx.map(function(i){return hand[i];}));
+      if(!combo)break;
       snapshot();
+      idx.slice().sort(function(a,b){return b-a;}).forEach(function(i){
+        G.discard.push(hand.splice(i,1)[0]);
+      });
       if(!G.tris)G.tris=[];
-      G.tris.push(act.v);G.extra=(G.extra||0)+act.v;G.reinf+=act.v;
-      addLog("<b>"+esc(G.players[G.current].name)+"</b> gioca un tris: +"+act.v+" carri extra.");
+      G.tris.push(combo.value);
+      G.extra=(G.extra||0)+combo.value;G.reinf+=combo.value;
+      selectedCards=[];
+      addLog("<b>"+esc(G.players[G.current].name)+"</b> gioca un tris ("+combo.label+"): +"+combo.value+" armate extra. Carte rimaste in mano: "+hand.length+".");
       render();
       break;
-    case "tris-remove":
-      if(G.phase!=="reinforce"||!G.tris)break;
-      var ti=act.i|0;
-      if(ti<0||ti>=G.tris.length||G.reinf<G.tris[ti])break;
-      snapshot();
-      var tv=G.tris[ti];
-      G.tris.splice(ti,1);G.extra-=tv;G.reinf-=tv;
-      render();
-      break;
+    }
     case "phase":
       if(act.to==="attack"&&G.phase==="reinforce"&&G.reinf===0){
         G.phase="attack";G.selected=null;render();
@@ -1992,8 +2386,9 @@ function renderLobby(){
        +'</button>'
        +(myPlayer!==null
          ?'<p class="hint" style="text-align:center">Sei dentro. Si parte quando chi ha creato la stanza avvia la partita (da 3 a 6 giocatori).</p>'
-         :'<p class="hint" style="text-align:center">Se rientri dopo una disconnessione, usa lo stesso nome e colore: recuperi il tuo posto.</p>')
+         :'<p class="hint" style="text-align:center">Se rientri dopo una disconnessione, usa lo stesso nome e colore: recuperi il tuo posto. Oppure prendi il posto di un giocatore scollegato qui sotto.</p>')
       :"")
+    +takeoverHTML()
     +'<div class="field-label">Giocatori in stanza ('+count+'/6)</div>'
     +(rows?'<ul class="lobby-players">'+rows+'</ul>'
           :'<p class="sub">Ancora nessuno: in attesa della stanza…</p>')
@@ -2047,10 +2442,11 @@ function renderLobby(){
     if(!myProfile.name){lobbyNotice="Scrivi il tuo nome per entrare.";render();return;}
     lobbyNotice=(net.lastHostSeen&&Date.now()-net.lastHostSeen<30000)
       ?"":"In attesa di chi ha creato la stanza… se stai rientrando come host con stesso nome e colore, attendi qualche secondo.";
-    joinSubmitted=true;
+    joinSubmitted=true;pendingTakeover=null;
     sendMsg("join",{name:myProfile.name,color:myProfile.color});
     render();
   };
+  bindTakeover(app);
   var mr=document.getElementById("mode-random");
   if(mr)mr.onclick=function(){lobby.mode="random";render();};
   var mm=document.getElementById("mode-manual");
@@ -2217,7 +2613,7 @@ function renderTVGame(){
     return '<li class="'+(i===G.current?"current":"")+'"'+(dead?' style="text-decoration:line-through"':"")+'>'
       +'<span class="pdot" style="background:'+p.color+'"></span>'+esc(p.name)
       +(p.online?"":' <span style="opacity:.7">(non collegato)</span>')
-      +'<span class="pnums">'+countTerr(i)+' terr · '+countTanks(i)+' carri</span></li>';
+      +'<span class="pnums">'+countTerr(i)+' terr · '+countTanks(i)+' carri · '+handCountOf(i)+' carte</span></li>';
   }).join("");
   app.innerHTML='<div class="tv-stage" id="tv-stage">'
    +'<div class="map-shell" id="map-shell">'+mapSVG(false)+'</div>'
@@ -2351,24 +2747,10 @@ function reinforcementHTML(interactive){
     h+='<li><span>Nessun continente completo</span><span class="b">+0</span></li>';
   }
   h+='<li><span>Tris di carte</span><span class="b">+'+extra+'</span></li></ul>';
-  if(interactive){
-    h+='<p style="margin-top:10px">Hai un tris? Aggiungi i carri extra:</p>'
-      +'<div class="tris-row" role="group" aria-label="Carri extra dal tris di carte">'
-      +[6,8,10,12].map(function(v){
-          return '<button data-tris="'+v+'" aria-label="Aggiungi '+v+' carri dal tris">+'+v+'</button>';
-        }).join("")
-      +'</div>';
-    if(G.tris&&G.tris.length){
-      h+='<div class="tris-added">'
-        +G.tris.map(function(v,i){
-            return '<button data-tris-remove="'+i+'" '+(G.reinf>=v?'':'disabled')
-              +' aria-label="Rimuovi tris da '+v+'">tris +'+v+' ✕</button>';
-          }).join("")
-        +'</div>';
-    }
-  }else if(G.tris&&G.tris.length){
-    h+='<p>Tris giocati: '+G.tris.map(function(v){return '+'+v;}).join(", ")+'</p>';
-  }
+  if(G.tris&&G.tris.length)
+    h+='<p>Tris giocati in questo turno: '+G.tris.map(function(v){return '+'+v;}).join(", ")+'</p>';
+  if(interactive)
+    h+='<p>Per giocare un tris seleziona 3 carte nella tua mano qui sotto: le altre restano in mano e si accumulano.</p>';
   h+='<div class="reinf-total"><span>Totale da piazzare</span><span class="n">'+total+'</span></div>'
     +'<div class="big-num">'+G.reinf+'</div>'
     +'<p>carri ancora da posizionare ('+placed+' su '+total+' posizionati)'
@@ -2377,6 +2759,180 @@ function reinforcementHTML(interactive){
     +'" aria-valuenow="'+placed+'" aria-label="Rinforzi posizionati">'
     +'<i style="width:'+pct+'%;background:'+p.color+'"></i></div>';
   return h;
+}
+
+function handCountOf(i){
+  if(G.hands&&G.hands[i])return G.hands[i].length;
+  return (G.handCounts&&G.handCounts[i])||0;
+}
+function cardIconSVG(type){
+  var c=CARD_INFO[type].color;
+  var paths={
+    cannone:'<circle cx="10" cy="26" r="5"/><path d="M12 22 L30 8 L34 13 L17 26 Z"/><path d="M8 31 L28 31 L24 24 L12 24 Z"/>',
+    alfiere:'<path d="M12 4 L12 32 L16 32 L16 4 Z"/><path d="M16 5 L32 10 L16 16 Z"/>',
+    cavaliere:'<path d="M10 32 L12 20 L8 14 L14 6 L20 4 L24 9 L21 13 L27 17 L26 32 L20 32 L20 23 L15 23 L15 32 Z"/><circle cx="18" cy="9" r="1.8" fill="#fff"/>',
+    jolly:'<path d="M18 3 L21.5 13 L32 13.5 L23.8 20 L26.5 30.5 L18 24.5 L9.5 30.5 L12.2 20 L4 13.5 L14.5 13 Z"/>'
+  };
+  return '<svg viewBox="0 0 36 36" aria-hidden="true"><g fill="'+c+'">'
+    +(paths[type]||paths.jolly)+'</g></svg>';
+}
+/* Dati privati visibili su questo dispositivo: sul telefono solo i
+   propri (ricevuti in messaggio privato, o locali se host); su
+   schermo singolo quelli del giocatore di turno, dietro un tasto
+   «mostra». Mai sulla TV. */
+function privateData(){
+  if(role==="tv"||!G)return null;
+  if(role==="solo"){
+    return {who:G.current,hand:(G.hands&&G.hands[G.current])||[],
+            objective:(G.objectives&&G.objectives[G.current])||null,draw:null};
+  }
+  if(myPlayer===null)return null;
+  if(isHost){
+    return {who:myPlayer,hand:(G.hands&&G.hands[myPlayer])||[],
+            objective:(G.objectives&&G.objectives[myPlayer])||null,
+            draw:(G.lastDrawn&&G.lastDrawn.player===myPlayer)?G.lastDrawn:null};
+  }
+  if(!myPrivate)return {who:myPlayer,hand:null,objective:null,draw:null};
+  return {who:myPlayer,hand:myPrivate.hand,objective:myPrivate.objective,
+          draw:myPrivate.draw};
+}
+function privatePanelHTML(){
+  var priv=privateData();
+  if(!priv)return "";
+  var me=G.players[priv.who];
+  var canPlay=canAct()&&G.phase==="reinforce"&&!G.pending;
+  var h='<div class="card"><h3>Le tue carte'
+    +(role==="solo"?' · '+esc(me.name):"")+'</h3>';
+  if(priv.draw&&dismissedDrawSeq!==priv.draw.seq)
+    h+='<div class="draw-note">Hai pescato: '+CARD_INFO[priv.draw.card].name
+      +' <button class="btn" id="draw-dismiss" style="padding:3px 10px;float:right">Ok</button></div>';
+  if(priv.hand===null){
+    h+='<p>In attesa delle tue carte da chi ha creato la stanza…</p>';
+  }else if(!priv.hand.length){
+    h+='<p>Nessuna carta in mano. Conquista almeno un territorio in un turno e a fine turno pescherai 1 carta dal mazzo ('+(G.deckCount!=null?G.deckCount:(G.deck?G.deck.length:0))+' rimaste).</p>';
+  }else{
+    h+='<div class="hand-row" role="group" aria-label="Le tue carte">'
+      +priv.hand.map(function(c,i){
+        var sel=selectedCards.indexOf(i)>=0;
+        return '<button type="button" class="pcard" data-card="'+i+'" '
+          +'aria-pressed="'+sel+'" '+(canPlay?"":"disabled")
+          +' aria-label="Carta '+CARD_INFO[c].name+(sel?" (selezionata)":"")+'">'
+          +cardIconSVG(c)+'<span class="pn">'+CARD_INFO[c].name+'</span></button>';
+      }).join("")+'</div>';
+    if(canPlay){
+      var combo=selectedCards.length===3
+        ?comboValue(selectedCards.map(function(i){return priv.hand[i];})):null;
+      h+='<p>'+(selectedCards.length<3
+          ?'Seleziona 3 carte per giocare un tris ('+selectedCards.length+'/3).'
+          :combo?'Combinazione: <b>'+combo.label+'</b> = +'+combo.value+' armate.'
+                :'Queste 3 carte non formano una combinazione valida.')
+        +'</p>'
+        +'<button class="btn primary" id="play-tris" '+(combo?"":"disabled")+'>'
+        +(combo?'Gioca il tris · +'+combo.value+' armate':'Gioca il tris')+'</button>';
+    }else if(G.phase==="reinforce"&&priv.who!==G.current){
+      h+='<p>I tris si giocano nel proprio turno, in fase rinforzi. Le carte non giocate restano in mano.</p>';
+    }
+  }
+  h+='<ul class="combo-list">'
+    +COMBO_RULES.map(function(r){
+      return '<li><span>'+r.label+'</span><span class="b">+'+r.value+' armate</span></li>';
+    }).join("")+'</ul>';
+  /* obiettivo personale */
+  h+='<h3 style="margin-top:16px">Il tuo obiettivo</h3>';
+  var showObj=objectiveShown&&objectiveShownFor===priv.who;
+  if(showObj){
+    h+='<div class="objective-box">'
+      +(priv.objective?esc(priv.objective)
+        :'Obiettivo in arrivo da chi ha creato la stanza…')
+      +'</div>'
+      +'<button class="btn" id="objective-toggle">Nascondi obiettivo</button>';
+  }else{
+    h+='<p>Personale e segreto: lo vedi solo tu, su questo telefono.</p>'
+      +'<button class="btn" id="objective-toggle">Mostra il mio obiettivo</button>';
+  }
+  h+='</div>';
+  return h;
+}
+function bindPrivatePanel(app){
+  app.querySelectorAll("[data-card]").forEach(function(b){
+    b.onclick=function(){
+      var i=+b.dataset.card;
+      var at=selectedCards.indexOf(i);
+      if(at>=0)selectedCards.splice(at,1);
+      else if(selectedCards.length<3)selectedCards.push(i);
+      render();
+    };
+  });
+  var pt=document.getElementById("play-tris");
+  if(pt)pt.onclick=function(){
+    sendAction({type:"play-tris",cards:selectedCards.slice()});
+    selectedCards=[];
+  };
+  var ot=document.getElementById("objective-toggle");
+  if(ot)ot.onclick=function(){
+    var priv=privateData();
+    if(objectiveShown&&priv&&objectiveShownFor===priv.who)objectiveShown=false;
+    else{objectiveShown=true;objectiveShownFor=priv?priv.who:null;}
+    render();
+  };
+  var dd=document.getElementById("draw-dismiss");
+  if(dd)dd.onclick=function(){
+    var priv=privateData();
+    if(priv&&priv.draw)dismissedDrawSeq=priv.draw.seq;
+    render();
+  };
+}
+/* Giocatori scollegati di cui chi si collega può prendere il posto,
+   ereditando nome, colore, territori, carte e obiettivo. */
+function disconnectedSeats(){
+  var list=G?G.players:(lobby?lobby.players:[]);
+  var hostSilent=Date.now()-net.lastHostSeen>15000;
+  var out=[];
+  list.forEach(function(pl,i){
+    if(pl.id===net.myId)return;
+    var online=pl.online;
+    if(lobby&&pl.id===lobby.hostId&&hostSilent&&!isHost)online=false;
+    if(!online)out.push(i);
+  });
+  return out;
+}
+function takeoverHTML(){
+  if(role!=="phone"||isHost||myPlayer!==null||!net.gotState)return "";
+  var seats=disconnectedSeats();
+  if(!seats.length)return "";
+  var list=G?G.players:lobby.players;
+  var h='<div class="field-label">Prendi il posto di un giocatore scollegato</div>'
+    +'<p class="sub">Erediti nome, colore'+(G?', territori, carte e obiettivo':'')
+    +' di quel giocatore e continui la partita al posto suo.</p>'
+    +'<div class="takeover-list">'
+    +seats.map(function(i){
+      var pl=list[i];
+      return '<button type="button" data-takeover="'+i+'">'
+        +'<span class="pdot" style="background:'+pl.color+'"></span>'
+        +'<span>Entra al posto di '+esc(pl.name||"Giocatore")
+        +'<small>non collegato'+(lobby&&pl.id===lobby.hostId?' · ha creato la stanza':'')+'</small></span></button>';
+    }).join("")+'</div>';
+  if(joinSubmitted&&pendingTakeover!==null)
+    h+='<p class="hint">Rientro in corso… tieni questa pagina aperta qualche secondo.</p>';
+  return h;
+}
+function bindTakeover(app){
+  app.querySelectorAll("[data-takeover]").forEach(function(b){
+    b.onclick=function(){
+      var seat=+b.dataset.takeover;
+      var list=G?G.players:(lobby?lobby.players:[]);
+      var pl=list[seat];
+      if(!pl)return;
+      pendingTakeover=seat;
+      joinSubmitted=true;
+      lobbyNotice="";
+      myProfile.name=pl.name||myProfile.name||"Giocatore";
+      myProfile.color=pl.color;
+      sendMsg("join",{name:myProfile.name,color:myProfile.color,takeover:seat});
+      maybeSelfPromote();
+      render();
+    };
+  });
 }
 
 function sidePanel(){
@@ -2441,6 +2997,7 @@ function sidePanel(){
         :'<p>Chi ha creato la stanza può avviare una nuova partita.</p>');
   }
   h+='</div>';
+  h+=privatePanelHTML();
   /* bonus continenti */
   h+='<div class="card"><h3>Bonus continenti</h3><ul class="bonus-list">';
   Object.keys(CONTINENTS).forEach(function(k){
@@ -2478,7 +3035,8 @@ function renderGame(){
       +esc(p.name)
       +(role==="phone"&&i===myPlayer?' <span class="you">tu</span>':"")
       +(role==="phone"&&!playerOnline(i)?' <span class="off">non collegato</span>':"")
-      +' <span class="nums">'+countTerr(i)+' terr · '+countTanks(i)+' carri</span></div>';
+      +' <span class="nums">'+countTerr(i)+' terr · '+countTanks(i)+' carri · '
+      +handCountOf(i)+' carte</span></div>';
   }).join("");
   var steps=[["reinforce","1 · Rinforzi"],["attack","2 · Attacco"],["fortify","3 · Spostamento"]];
   var order={reinforce:0,attack:1,fortify:2};
@@ -2500,7 +3058,12 @@ function renderGame(){
        ?'<button class="btn" id="new-game">Nuova partita</button>':"");
   var note="";
   if(role==="phone"&&myPlayer===null){
-    note='<div class="turn-note">Stai guardando la partita: non sei uno dei giocatori. Per rientrare, esci e rientra col codice usando lo stesso nome e colore.</div>';
+    var tk=takeoverHTML();
+    note='<div class="turn-note">Stai guardando la partita: non sei uno dei giocatori.'
+      +(tk?' Se un giocatore è scollegato puoi prendere il suo posto qui sotto.'
+          :' Per rientrare, esci e rientra col codice usando lo stesso nome e colore, oppure aspetta che un giocatore si scolleghi per prendere il suo posto.')
+      +'</div>'
+      +(tk?'<section class="card" style="margin-bottom:10px">'+tk+'</section>':"");
   }else if(role==="phone"&&G.phase!=="over"&&!act){
     var pd=G.pending;
     note='<div class="turn-note"><span class="pdot" style="background:'+cur.color+'"></span>'
@@ -2561,14 +3124,8 @@ function renderGame(){
   if(el=document.getElementById("auto-all")) el.onclick=function(){
     sendAction({type:"auto-all"});
   };
-  app.querySelectorAll("[data-tris]").forEach(function(b){
-    b.onclick=function(){sendAction({type:"tris-add",v:+b.dataset.tris});};
-  });
-  app.querySelectorAll("[data-tris-remove]").forEach(function(b){
-    b.onclick=function(){
-      sendAction({type:"tris-remove",i:+b.dataset.trisRemove});
-    };
-  });
+  bindPrivatePanel(app);
+  bindTakeover(app);
   if(el=document.getElementById("auto-reinf")) el.onclick=function(){
     sendAction({type:"auto-reinf"});
   };
