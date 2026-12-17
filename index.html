@@ -562,9 +562,14 @@ var screen = "role";        /* 'role' | 'tvjoin' | 'main' */
 var roomCode = null;
 var tvEntry = "";
 var CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+/* Più broker pubblici in parallelo: basta che uno sia raggiungibile
+   da tutti i dispositivi (alcune reti bloccano le porte non standard,
+   un broker può essere giù). I doppioni sono scartati per id. */
 var BROKERS = [
   "wss://broker.emqx.io:8084/mqtt",
-  "wss://mqtt.eclipseprojects.io:443/mqtt"
+  "wss://mqtt.eclipseprojects.io:443/mqtt",
+  "wss://broker.hivemq.com:8884/mqtt",
+  "wss://test.mosquitto.org:8081/mqtt"
 ];
 var net = {link:null,seq:0,lastSeq:-1,connected:0,lastPeer:0,authority:false,
            gotState:false,seen:{},key:null,topic:null,sendChain:null,cryptoError:false,
@@ -776,6 +781,7 @@ function sanitizeGame(g){
   return {players:players,terr:terr,
     phase:phases.indexOf(g.phase)>=0?g.phase:"reinforce",
     current:Math.max(0,Math.min(players.length-1,g.current|0)),
+    firstPlayer:Math.max(0,Math.min(players.length-1,g.firstPlayer|0)),
     pools:numArr(g.pools),
     reinf:Math.max(0,Math.min(999,g.reinf|0)),
     extra:Math.max(0,Math.min(999,g.extra|0)),
@@ -808,7 +814,7 @@ function serializeGame(){
   return {players:G.players.map(function(pl,i){
             return {name:pl.name,color:pl.color,id:pl.id||"",
                     online:playerOnline(i)};}),
-          terr:G.terr,phase:G.phase,current:G.current,
+          terr:G.terr,phase:G.phase,current:G.current,firstPlayer:G.firstPlayer||0,
           pools:G.pools,reinf:G.reinf,extra:G.extra,tris:G.tris||[],turn:G.turn,
           selected:G.selected,qty:G.qty,claimed:G.claimed,placeLeft:G.placeLeft||0,
           winner:(G.winner==null?null:G.winner),pending:G.pending||null,log:G.log};
@@ -974,17 +980,29 @@ function resetToLobby(){
   G=null;sheet=null;undoStack=[];editMode=false;winnerDismissed=false;
   dismissedResultId=null;lastDiceKey=null;refreshMyPlayer();render();
 }
+/* Raffica di sincronizzazione: presenza, stato (host) o richiesta di
+   stato/ingresso (ospite). Va ripetuta a ogni nuovo broker collegato,
+   così lo stato retained dell'host esiste su ogni broker e l'ingresso
+   di un giocatore arriva anche se il primo broker è un vicolo cieco. */
+function syncBurst(){
+  if(!roomCode||!net.link)return;
+  sendMsg("presence",{isHost:isHost,player:myPlayer});
+  if(isHost)broadcastState();
+  else{
+    sendMsg("hello",{isHost:false});
+    if(role==="phone"&&joinSubmitted&&myPlayer===null)
+      sendMsg("join",{name:myProfile.name,color:myProfile.color});
+  }
+  requestWakeLock();
+  updateNetStatusDOM();
+}
 function onNetStatus(count){
   var was=net.connected;
   net.connected=count;
   updateNetStatusDOM();
-  if(count>0&&was===0){
-    net.connectAt=Date.now();
-    sendMsg("presence",{isHost:isHost,player:myPlayer});
-    if(!isHost)sendMsg("hello",{isHost:false});
-    if(isHost)broadcastState();
-    if(joinSubmitted&&myPlayer===null)
-      sendMsg("join",{name:myProfile.name,color:myProfile.color});
+  if(count>was){
+    if(was===0)net.connectAt=Date.now();
+    syncBurst();
   }
 }
 function connectRoom(){
@@ -1015,6 +1033,24 @@ function netStatusText(){
   }
   return Date.now()-net.lastHostSeen<30000?"Collegato alla stanza":"In attesa di chi ha creato la stanza";
 }
+function lobbyNetHintText(){
+  if(!roomCode||role!=="phone"||G)return "";
+  if(net.cryptoError)
+    return "Sincronizzazione non disponibile su questo browser: prova ad aprire la pagina dal browser del telefono.";
+  if(net.connected===0)
+    return "Nessuna connessione alla stanza: controlla la connessione internet e tieni questa pagina aperta e in primo piano.";
+  if(isHost){
+    var n=lobby?lobby.players.length:1;
+    if(n<3)return "Collegato. Gli altri devono inserire il codice "+roomCode+" dal proprio telefono, scegliere nome e colore e toccare «Entra come giocatore»: qui compaiono subito.";
+    return "Collegato: puoi iniziare quando siete tutti dentro.";
+  }
+  if(myPlayer!==null)return "Collegato alla stanza: sei dentro.";
+  if(joinSubmitted)
+    return "Ingresso in corso: in attesa di conferma da chi ha creato la stanza. Tieni questa pagina aperta; se non si sblocca, verifica il codice e che l'host tenga la pagina aperta.";
+  if(!net.gotState)
+    return "Collegamento alla stanza in corso… se resta così, verifica il codice e che chi ha creato la stanza tenga la pagina aperta.";
+  return "Collegato alla stanza: scegli nome e colore e tocca «Entra come giocatore».";
+}
 function updateNetStatusDOM(){
   var txt=netStatusText();
   var ok=net.connected>0&&(isHost||Date.now()-net.lastHostSeen<30000);
@@ -1022,18 +1058,40 @@ function updateNetStatusDOM(){
   document.querySelectorAll(".net-dot").forEach(function(el){
     el.className="net-dot"+(net.connected===0?" bad":(ok?" ok":""));
   });
+  var hint=document.getElementById("lobby-net-hint");
+  if(hint){
+    var h=lobbyNetHintText();
+    hint.textContent=h;
+    hint.className="hint"+((net.connected===0||net.cryptoError)?" warn":"");
+    hint.style.display=h?"":"none";
+  }
 }
 setInterval(function(){
   if(!roomCode||!net.link)return;
-  sendMsg("presence",{isHost:isHost,player:myPlayer});
-  if(isHost)broadcastState();
-  else if(role==="phone"&&joinSubmitted&&myPlayer===null){
-    /* riprova l'ingresso finché l'host non conferma il posto */
-    sendMsg("join",{name:myProfile.name,color:myProfile.color});
-    maybeSelfPromote();
-  }
-  updateNetStatusDOM();
-},9000);
+  /* riprova anche l'ingresso finché l'host non conferma il posto */
+  syncBurst();
+  if(role==="phone"&&joinSubmitted&&myPlayer===null)maybeSelfPromote();
+},4000);
+/* Telefono in tasca o altra app in primo piano: i timer rallentano e
+   la connessione può cadere. Appena la pagina torna visibile si
+   risincronizza subito, senza aspettare il prossimo giro. */
+document.addEventListener("visibilitychange",function(){
+  if(!document.hidden){syncBurst();requestWakeLock();}
+});
+window.addEventListener("focus",syncBurst);
+window.addEventListener("pageshow",syncBurst);
+window.addEventListener("online",syncBurst);
+/* Schermo acceso mentre si è in stanza: l'host deve restare
+   raggiungibile perché gli altri possano entrare. */
+var wakeLock=null;
+function requestWakeLock(){
+  if(!roomCode||role!=="phone"||document.hidden)return;
+  if(!navigator.wakeLock||wakeLock)return;
+  navigator.wakeLock.request("screen").then(function(wl){
+    wakeLock=wl;
+    wl.addEventListener("release",function(){wakeLock=null;});
+  }).catch(function(){});
+}
 setInterval(updateNetStatusDOM,4000);
 /* Se chi ha creato la stanza ha chiuso/ricaricato la pagina, rientrando
    con lo stesso nome e colore riprende il comando: nessuno risponde
@@ -1341,14 +1399,14 @@ function mapSVG(interactive){
 
 /* ================= Logica partita ================= */
 function snapshot(){
-  undoStack.push(JSON.stringify({terr:G.terr,phase:G.phase,current:G.current,pools:G.pools,
+  undoStack.push(JSON.stringify({terr:G.terr,phase:G.phase,current:G.current,firstPlayer:G.firstPlayer||0,pools:G.pools,
     reinf:G.reinf,extra:G.extra,tris:G.tris||[],turn:G.turn,log:G.log,claimed:G.claimed,placeLeft:G.placeLeft||0,winner:(G.winner==null?null:G.winner),pending:G.pending||null}));
   if(undoStack.length>120) undoStack.shift();
 }
 function undo(){
   if(!undoStack.length||!G) return;
   var s=JSON.parse(undoStack.pop());
-  G.terr=s.terr;G.phase=s.phase;G.current=s.current;G.pools=s.pools;G.reinf=s.reinf;
+  G.terr=s.terr;G.phase=s.phase;G.current=s.current;G.firstPlayer=s.firstPlayer||0;G.pools=s.pools;G.reinf=s.reinf;
   G.extra=s.extra;G.tris=s.tris||[];G.turn=s.turn;G.log=s.log;G.claimed=s.claimed;G.placeLeft=s.placeLeft||0;G.winner=(s.winner==null?null:s.winner);
   G.pending=s.pending||null;
   G.selected=null;sheet=null;winnerDismissed=false;render();
@@ -1375,23 +1433,29 @@ function calcReinforcements(p){
 function alivePlayers(){return G.players.map(function(_,i){return i;}).filter(function(i){return countTerr(i)>0;});}
 
 function startGameWith(players,mode){
-  G={players:players,terr:freshTerritories(),phase:"claim",current:0,
+  /* Il primo giocatore è scelto a caso tra i partecipanti: da lui
+     partono assegnazione/distribuzione iniziale a rotazione e il
+     primo turno della partita. */
+  var first=Math.floor(Math.random()*players.length);
+  G={players:players,terr:freshTerritories(),phase:"claim",current:first,
+     firstPlayer:first,
      pools:players.map(function(){return START_ARMIES[players.length];}),
      reinf:0,extra:0,tris:[],turn:1,selected:null,edit:false,qty:1,claimed:0,
      placeLeft:0,winner:null,pending:null,log:[],tvMode:false};
   undoStack=[];sheet=null;editMode=false;winnerDismissed=false;
   dismissedResultId=null;lastDiceKey=null;
+  addLog("Primo giocatore scelto a caso: <b>"+esc(players[first].name)+"</b>.");
   if(mode==="random"){
     var ids=shuffle(TERR.map(function(r){return r[0];}));
     ids.forEach(function(id,i){
-      var p=i%players.length;
+      var p=(first+i)%players.length;
       G.terr[id]={owner:p,tanks:1};G.pools[p]--;
     });
-    G.claimed=42;G.phase="placement";G.current=0;
-    G.placeLeft=Math.min(3,G.pools[0]);
-    addLog("Territori assegnati <b>a caso</b> con 1 carro ciascuno. Ora distribuzione iniziale: 3 armate per volta a turno, finché finiscono le armate iniziali.");
+    G.claimed=42;G.phase="placement";G.current=first;
+    G.placeLeft=Math.min(3,G.pools[first]);
+    addLog("Territori assegnati <b>a caso</b> con 1 carro ciascuno. Ora distribuzione iniziale: 3 armate per volta a turno, partendo da <b>"+esc(players[first].name)+"</b>, finché finiscono le armate iniziali.");
   }else{
-    addLog("<b>"+esc(players[0].name)+"</b> sceglie il primo territorio.");
+    addLog("<b>"+esc(players[first].name)+"</b> sceglie il primo territorio.");
   }
   render();
   window.scrollTo(0,0);
@@ -1429,7 +1493,7 @@ function advancePlacement(){
   }else{
     G.placeLeft=0;
     addLog("Distribuzione iniziale completata. Inizia la partita.");
-    beginTurn(0);
+    beginTurn(G.firstPlayer||0);
   }
 }
 function beginTurn(p){
@@ -1719,8 +1783,9 @@ function territoryCore(id){
     snapshot();
     st.owner=G.current;st.tanks=1;G.pools[G.current]--;G.claimed++;
     if(G.claimed>=42){
-      G.phase="placement";G.current=0;G.placeLeft=Math.min(3,G.pools[0]);
-      addLog("Tutti i territori assegnati. Ora distribuzione iniziale: 3 armate per volta a turno, finché finiscono le armate iniziali.");
+      G.phase="placement";G.current=G.firstPlayer||0;
+      G.placeLeft=Math.min(3,G.pools[G.current]);
+      addLog("Tutti i territori assegnati. Ora distribuzione iniziale: 3 armate per volta a turno, partendo da <b>"+esc(G.players[G.current].name)+"</b>, finché finiscono le armate iniziali.");
     }else{
       G.current=(G.current+1)%G.players.length;
     }
@@ -1932,6 +1997,7 @@ function renderLobby(){
     +'<div class="field-label">Giocatori in stanza ('+count+'/6)</div>'
     +(rows?'<ul class="lobby-players">'+rows+'</ul>'
           :'<p class="sub">Ancora nessuno: in attesa della stanza…</p>')
+    +'<p class="hint" id="lobby-net-hint"></p>'
     +(isHost
       ?'<div class="field-label">Assegnazione dei territori</div>'
        +'<div class="seg" role="group" aria-label="Assegnazione territori">'
