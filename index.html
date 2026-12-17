@@ -1259,7 +1259,8 @@ function onTerritory(id){
     if(T[G.selected].adj.indexOf(id)>=0){
       var from=G.terr[G.selected];
       sheet={type:"attack",from:G.selected,to:id,
-        dice:Math.min(3,from.tanks-1),attLoss:0,defLoss:0,stage:"dice",move:1};
+        dice:Math.min(3,from.tanks-1),defDice:Math.min(3,st.tanks),
+        attLoss:0,defLoss:0,stage:"dice",move:1};
       render();renderSheet();
     }
     return;
@@ -1875,11 +1876,17 @@ function renderSheet(){
       +'<div class="vs-box" style="border-top:6px solid '+def.color+'"><div class="nm">'+esc(T[sheet.to].name)+'</div><div class="tk">'+esc(def.name)+' · '+d.tanks+' carri</div></div></div>';
     if(sheet.stage==="dice"){
       var maxDice=Math.min(3,f.tanks-1);
-      var comparisons=Math.min(sheet.dice,Math.min(2,d.tanks));
+      var maxDefDice=Math.min(3,d.tanks);
+      if(!sheet.defDice||sheet.defDice>maxDefDice) sheet.defDice=maxDefDice;
+      var comparisons=Math.min(sheet.dice,sheet.defDice);
       var sum=sheet.attLoss+sheet.defLoss;
       h+='<div class="row-label">Carri in attacco (dadi rossi)</div><div class="dice-row">'
         +[1,2,3].map(function(n){
           return '<button data-dice="'+n+'" '+(n>maxDice?'disabled':'')+' aria-pressed="'+(sheet.dice===n)+'">'+n+'</button>';
+        }).join("")+'</div>'
+        +'<div class="row-label">Carri in difesa (dadi blu)</div><div class="dice-row">'
+        +[1,2,3].map(function(n){
+          return '<button data-defdice="'+n+'" '+(n>maxDefDice?'disabled':'')+' aria-pressed="'+(sheet.defDice===n)+'">'+n+'</button>';
         }).join("")+'</div>'
         +'<div class="row-label">Esito dei dadi veri — perdite</div>'
         +'<div class="loss-grid">'
@@ -1915,6 +1922,9 @@ function renderSheet(){
   root.querySelectorAll("[data-dice]").forEach(function(b){
     b.onclick=function(){sheet.dice=+b.dataset.dice;sheet.attLoss=0;sheet.defLoss=0;renderSheet();};
   });
+  root.querySelectorAll("[data-defdice]").forEach(function(b){
+    b.onclick=function(){sheet.defDice=+b.dataset.defdice;sheet.attLoss=0;sheet.defLoss=0;renderSheet();};
+  });
   root.querySelectorAll("[data-owner]").forEach(function(b){
     b.onclick=function(){var v=+b.dataset.owner;sheet.owner=v<0?null:v;renderSheet();};
   });
@@ -1922,9 +1932,9 @@ function renderSheet(){
     b.onclick=function(){sheet.winner=+b.dataset.winner;renderSheet();};
   });
   function bind(id,fn){var e=document.getElementById(id);if(e)e.onclick=fn;}
-  bind("al-plus",function(){if(sheet.attLoss<3){sheet.attLoss++;renderSheet();}});
+  bind("al-plus",function(){if(sheet.attLoss<Math.min(sheet.dice,sheet.defDice||3)){sheet.attLoss++;renderSheet();}});
   bind("al-minus",function(){if(sheet.attLoss>0){sheet.attLoss--;renderSheet();}});
-  bind("dl-plus",function(){if(sheet.defLoss<2){sheet.defLoss++;renderSheet();}});
+  bind("dl-plus",function(){if(sheet.defLoss<Math.min(sheet.dice,sheet.defDice||3)){sheet.defLoss++;renderSheet();}});
   bind("dl-minus",function(){if(sheet.defLoss>0){sheet.defLoss--;renderSheet();}});
   bind("mv-plus",function(){
     var max=G.terr[sheet.from].tanks-1;
