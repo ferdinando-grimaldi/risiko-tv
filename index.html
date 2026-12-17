@@ -237,39 +237,59 @@
     .turn-dot{width:36px;height:36px}
   }
 
-  /* ---------- TV: mappa a tutto schermo, pannello compatto a sinistra ---------- */
+  /* ---------- TV: pannello in colonna separata a sinistra, mappa
+     affiancata e ridimensionata nello spazio restante: nessuna
+     sovrapposizione sulla mappa ---------- */
   body.display-mode .wrap{padding:0;max-width:none}
-  .tv-stage{position:fixed;inset:0;background:#04141c;overflow:hidden}
-  .tv-stage .map-shell{position:absolute;inset:0;margin:auto;border:0;outline:none;border-radius:0;
-    width:min(100vw,calc(100dvh*906/643));height:min(100dvh,calc(100vw*643/906))}
+  .tv-stage{--tv-panel-w:clamp(196px,17vw,252px);--tv-gap:clamp(10px,1.2vw,22px);
+    --tv-pad-x:var(--tv-gap);--tv-pad-y:var(--tv-gap);
+    position:fixed;inset:0;background:#04141c;overflow:hidden;
+    display:flex;align-items:stretch;gap:var(--tv-gap);
+    padding:var(--tv-pad-y) var(--tv-pad-x)}
+  .tv-stage .map-shell{order:2;flex:none;align-self:center;margin:0 auto;
+    border:0;outline:none;border-radius:10px;height:auto;
+    width:min(calc(100vw - var(--tv-panel-w) - var(--tv-gap) - 2*var(--tv-pad-x)),
+              calc((100dvh - 2*var(--tv-pad-y))*906/643))}
   .tv-stage .map-shell svg.board{width:100%;height:100%}
-  .tv-panel{position:absolute;z-index:5;left:clamp(10px,2.2vw,36px);top:clamp(10px,3vh,32px);
-    width:min(308px,36vw);background:rgba(9,17,21,.84);color:#f4efe4;
-    border:1px solid rgba(255,255,255,.24);border-radius:16px;padding:14px 16px;
-    box-shadow:0 14px 40px rgba(0,0,0,.45);backdrop-filter:blur(6px)}
-  .tv-panel .tv-who{display:flex;align-items:center;gap:10px}
-  .tv-panel .tv-dot{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;border:3px solid rgba(255,255,255,.35);flex:none}
-  .tv-panel .tv-dot svg{width:27px;height:27px}
-  .tv-panel .tv-name{font-family:"Barlow Condensed";font-size:30px;font-weight:700;line-height:1;text-transform:uppercase}
-  .tv-panel .tv-what{font-size:15px;font-weight:600;opacity:.88;margin-top:3px;line-height:1.35}
-  .tv-panel .tv-big{font-family:"Barlow Condensed";font-size:54px;font-weight:700;line-height:1;margin-top:8px}
-  .tv-panel .tv-big small{font-size:19px;font-weight:600;opacity:.85}
+  .tv-panel{order:1;position:relative;flex:0 0 var(--tv-panel-w);
+    width:var(--tv-panel-w);min-width:0;overflow-y:auto;
+    display:flex;flex-direction:column;
+    background:rgba(9,17,21,.92);color:#f4efe4;
+    border:1px solid rgba(255,255,255,.24);border-radius:14px;padding:14px;
+    box-shadow:0 14px 40px rgba(0,0,0,.45)}
+  .tv-panel .tv-who{display:flex;align-items:center;gap:9px}
+  .tv-panel .tv-dot{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;border:3px solid rgba(255,255,255,.35);flex:none}
+  .tv-panel .tv-dot svg{width:24px;height:24px}
+  .tv-panel .tv-name{font-family:"Barlow Condensed";font-size:27px;font-weight:700;line-height:1;text-transform:uppercase;overflow-wrap:anywhere}
+  .tv-panel .tv-what{font-size:14px;font-weight:600;opacity:.88;margin-top:3px;line-height:1.35}
+  .tv-panel .tv-big{font-family:"Barlow Condensed";font-size:46px;font-weight:700;line-height:1;margin-top:8px}
+  .tv-panel .tv-big small{font-size:17px;font-weight:600;opacity:.85}
   .tv-panel .tv-extra{margin-top:10px;border-top:1px solid rgba(255,255,255,.18);padding-top:10px}
+  /* In mini si nascondono solo i dettagli: la colonna resta larga
+     uguale, cosi' la mappa non salta di dimensione. */
   .tv-panel.mini .tv-extra{display:none}
-  .tv-panel.mini{padding:10px 14px;width:min(264px,32vw)}
-  .tv-panel.mini .tv-big{font-size:34px}
-  .tv-players{list-style:none;margin:0;padding:0;display:grid;gap:5px;font-size:15px;font-weight:600}
+  .tv-panel.mini .tv-big{font-size:32px}
+  .tv-players{list-style:none;margin:0;padding:0;display:grid;gap:5px;font-size:14px;font-weight:600}
   .tv-players li{display:flex;align-items:center;gap:8px;opacity:.75}
   .tv-players li.current{opacity:1}
   .tv-players .pdot{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.4);flex:none}
   .tv-players .pnums{margin-left:auto;font-family:"IBM Plex Mono",monospace;font-size:12.5px;opacity:.85}
-  .tv-room{margin-top:10px;font-size:13.5px;font-weight:600;opacity:.9;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-  .tv-room .code{font-family:"IBM Plex Mono",monospace;letter-spacing:.18em}
-  .tv-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-  .tv-actions .btn{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.3);color:#f4efe4;padding:7px 12px;font-size:14px}
+  .tv-room{margin-top:10px;font-size:13px;font-weight:600;opacity:.9;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .tv-room .code{font-family:"IBM Plex Mono",monospace;letter-spacing:.14em}
+  .tv-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:14px}
+  .tv-actions .btn{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.3);color:#f4efe4;padding:7px 11px;font-size:13.5px}
   .tv-actions .btn.primary{background:var(--red);border-color:var(--red);color:#fff}
-  .tv-panel .big-code{font-family:"IBM Plex Mono",monospace;font-size:39px;font-weight:700;letter-spacing:.11em;line-height:1.05;white-space:nowrap}
-  .tv-panel .tv-sub{font-size:15px;line-height:1.45;opacity:.88;margin:6px 0 0}
+  .tv-panel .big-code{font-family:"IBM Plex Mono",monospace;font-size:clamp(26px,2vw,34px);font-weight:700;letter-spacing:.06em;line-height:1.05;white-space:nowrap}
+  .tv-panel .tv-sub{font-size:14px;line-height:1.45;opacity:.88;margin:6px 0 0}
+  /* Schermo verticale: pannello sopra e mappa sotto, sempre affiancati
+     nel flusso, mai uno sopra l'altra. */
+  @media (max-aspect-ratio:1/1){
+    .tv-stage{flex-direction:column;justify-content:center}
+    .tv-panel{flex:none;width:auto;max-height:40dvh}
+    .tv-stage .map-shell{width:min(calc(100vw - 2*var(--tv-pad-x)),
+      calc((100dvh - 40dvh - var(--tv-gap) - 2*var(--tv-pad-y))*906/643))}
+    .tv-actions{margin-top:12px;padding-top:0}
+  }
 
   body.tv-mode .chips{display:none}
   body.tv-mode .game-grid{grid-template-columns:minmax(0,1fr)}
@@ -279,6 +299,7 @@
   /* TV: 960x540, no scroll, overscan-safe */
   html[data-hatch-target="tv"] body{overflow:hidden;padding-bottom:0}
   html[data-hatch-target="tv"] .wrap{max-width:none;height:100dvh;padding:27px 48px;display:flex;flex-direction:column}
+  html[data-hatch-target="tv"] .tv-stage{--tv-panel-w:208px;--tv-gap:16px;--tv-pad-x:48px;--tv-pad-y:27px}
   html[data-hatch-target="tv"] .setup-grid{flex:1;min-height:0;grid-template-columns:470px minmax(0,1fr)}
   html[data-hatch-target="tv"] .card{overflow:hidden;padding:14px}
   html[data-hatch-target="tv"] .setup-card{display:flex;flex-direction:column}
@@ -704,7 +725,9 @@ function applyState(msg){
   G=sanitizeGame(msg.G);
   if(G){G.edit=false;G.tvMode=false;}
   undoStack=[];
-  sheet=(G&&G.phase==="over")?{type:"winner"}:null;
+  /* Sulla TV niente foglio sopra la mappa: la vittoria la annuncia
+     la colonna laterale, con il tasto per la nuova partita. */
+  sheet=(role!=="tv"&&G&&G.phase==="over")?{type:"winner"}:null;
   applyingRemote=true;
   render();renderSheet();
   applyingRemote=false;
@@ -1381,9 +1404,9 @@ function bindTVChrome(focusIt){
   var x=document.getElementById("tv-exit");
   if(x)x.onclick=resetToRole;
 }
-/* Pannello TV: compatto a sinistra sopra la mappa a tutto schermo;
-   dopo qualche secondo senza cambiamenti si riduce alla striscia
-   essenziale (giocatore, fase, rinforzi) e si riapre al primo
+/* Pannello TV: colonna stretta a sinistra, affiancata alla mappa senza
+   coprirla; dopo qualche secondo senza cambiamenti mostra solo
+   l'essenziale (giocatore, fase, rinforzi) e si riapre al primo
    movimento del telecomando/mouse o al prossimo cambiamento di stato. */
 var tvPanelTimer=null;
 function armTVPanel(){
@@ -1441,8 +1464,8 @@ function renderTVSetup(){
   armTVPanel();
 }
 
-/* Vista TV in partita: mappa a tutto schermo, solo le informazioni
-   necessarie nel pannello compatto a sinistra. */
+/* Vista TV in partita: mappa grande nello spazio restante, solo le
+   informazioni necessarie nella colonna stretta a sinistra. */
 function renderTVGame(){
   var app=document.getElementById("app");
   var info=phaseInfo();
